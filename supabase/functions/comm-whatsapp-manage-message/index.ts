@@ -1,3 +1,5 @@
+import { whatsappCapabilities } from '../_shared/comm-whatsapp/contracts.ts';
+import { runUazapiMutation } from '../_shared/comm-whatsapp/transport.ts';
 import { assertContactPermissionForSend } from '../_shared/contact-permissions.ts';
 import { readWhatsAppTransport, resolveMessageProvider, runZapiMutation, withWhatsAppOperation, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
 import { zapiDestination, zapiExternalId, zapiNativeId, zapiRecord } from '../_shared/comm-whatsapp/zapi.ts';
@@ -215,8 +217,10 @@ Deno.serve(async (req: Request) => {
 
     if (sourceChatRoute?.identityConflict) throw new WhatsAppTransportError('Revise a identidade da conversa antes de alterar a mensagem.');
     const provider = resolveMessageProvider(transport, externalMessageId);
-    if (provider === 'zapi' && (action === 'edit' || action === 'star')) {
-      throw new WhatsAppTransportError('Esta ação não está disponível para mensagens da Z-API.', false, 422);
+    const capabilities = whatsappCapabilities[provider];
+    if ((action === 'star' && !capabilities.star) || (action === 'edit' && !capabilities.editText) ||
+        (action === 'forward' && !capabilities.forward)) {
+      throw new WhatsAppTransportError('Esta ação não está disponível no provedor ativo.', false, 422);
     }
 
     if (action === 'edit') {
@@ -239,6 +243,10 @@ Deno.serve(async (req: Request) => {
       const mediaReference = isMediaEdit
         ? toTrimmedString(message.media_id) || toTrimmedString(message.media_url)
         : '';
+
+      if (isMediaEdit && provider === 'uazapi') {
+        throw new WhatsAppTransportError('A edição de legenda não está disponível na Uazapi.', false, 422);
+      }
 
       if (isMediaEdit && !mediaReference) {
         return new Response(JSON.stringify({ error: 'Esta mensagem nao possui midia reutilizavel para editar a legenda na Whapi.' }), {
@@ -266,7 +274,9 @@ Deno.serve(async (req: Request) => {
       }
 
       const whapi = createWhapiClient(token);
-      const response = await withWhatsAppOperation(supabaseAdmin, transport, () => whapi.editMessage(externalMessageId, JSON.stringify(editPayload), isMediaEdit ? messageType : 'text'));
+      const response = provider === 'uazapi'
+        ? await runUazapiMutation(supabaseAdmin, transport, channel.phone_number, externalMessageId, 'edit', nextText)
+        : await withWhatsAppOperation(supabaseAdmin, transport, () => whapi.editMessage(externalMessageId, JSON.stringify(editPayload), isMediaEdit ? messageType : 'text'));
       const payload = await readResponsePayload(response);
 
       if (!response.ok) {
@@ -489,7 +499,9 @@ Deno.serve(async (req: Request) => {
     const whapi = createWhapiClient(token);
     const response = provider === 'whapi'
       ? await withWhatsAppOperation(supabaseAdmin, transport, () => whapi.deleteMessage(externalMessageId))
-      : await runZapiMutation(supabaseAdmin, transport, channel.phone_number, async (adapter, instanceId) => {
+      : provider === 'uazapi'
+        ? await runUazapiMutation(supabaseAdmin, transport, channel.phone_number, externalMessageId, 'delete')
+        : await runZapiMutation(supabaseAdmin, transport, channel.phone_number, async (adapter, instanceId) => {
           const phone = zapiDestination(externalChatId, sourceChatRoute?.phoneNumber);
           const nativeId = zapiNativeId(instanceId, externalMessageId);
           if (!phone || !nativeId) throw new WhatsAppTransportError('A Z-API não confirmou a origem da mensagem.');

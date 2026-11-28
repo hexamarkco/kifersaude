@@ -86,8 +86,8 @@ Deno.serve(async (req: Request) => {
   const limit = Math.min(Math.max(Math.floor(Number(body.limit) || 50), 1), 200);
   const cursor = String(body.cursor || '').trim();
   const supabase = createClient(supabaseUrl, serviceRoleKey);
-  if ((await readWhatsAppTransport(supabase)).provider === 'zapi') {
-    return new Response(JSON.stringify({ success: false, error: 'A verificação de LIDs da WHAPI está indisponível com a Z-API ativa.' }), { status: 422, headers: jsonHeaders });
+  if ((await readWhatsAppTransport(supabase)).provider !== 'whapi') {
+    return new Response(JSON.stringify({ success: false, error: 'A verificação de LIDs da WHAPI está indisponível com a provedor ativo ativa.' }), { status: 422, headers: jsonHeaders });
   }
 
   const { data: channel, error: channelError } = await supabase

@@ -1,0 +1,105 @@
+// @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { expect, test } from 'vitest';
+
+const migration = (name: string) => readFileSync('supabase/migrations/' + name, 'utf8');
+const baseline = migration('20261103122551_whatsapp_provider_dispatch.sql');
+const additions = migration('20261128160000_add_uazapi_transport.sql');
+const aliases = migration('20261128161000_reconcile_whatsapp_message_aliases.sql');
+const operator = '11111111-1111-1111-1111-111111111111';
+const channel = '22222222-2222-2222-2222-222222222222';
+const instance = 'uazapi-fixture';
+const phone = '5511888888888';
+
+test('preserva a seleção original, bloqueia corrida de troca e pausa reservas durante recuperação', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec([
+      'create role anon; create role authenticated; create role service_role;',
+      'create table comm_whatsapp_channels (id uuid primary key, slug text, phone_number text);',
+      "insert into comm_whatsapp_channels values ('" + channel + "','primary','" + phone + "');",
+      'create table comm_whatsapp_send_requests (channel_id uuid, client_request_id text, status text, updated_at timestamptz);',
+      'create table comm_whatsapp_scheduled_messages (status text, next_retry_at timestamptz);',
+      ...['comm_whatsapp_campaigns', 'comm_whatsapp_campaign_step_dispatches', 'comm_whatsapp_scheduled_sequences',
+        'comm_whatsapp_scheduled_sequence_steps', 'ai_autonomous_reply_jobs', 'auto_contact_flow_jobs']
+        .map((table) => 'create table ' + table + ' (status text);'),
+      baseline, additions,
+    ].join('\n'));
+
+    const readState = () => db.query('select provider, revision from whatsapp_transport_state').then((r) => r.rows[0]);
+    const transition = (provider: string, revision: number, instanceId: string | null, pending: boolean) =>
+      db.query('select whatsapp_transport_switch($1, $2, $3, $4, $5, $6)', [revision, provider, operator, phone, instanceId, pending]);
+    const reserve = (revision: number, provider: string, key: string) =>
+      db.query<{ result: { state: string } }>('select whatsapp_transport_begin($1,$2,$3) as result', [revision, provider, key])
+        .then((result) => result.rows[0]?.result.state);
+
+    expect(await readState()).toEqual({ provider: 'whapi', revision: 0 });
+    expect(await reserve(0, 'whapi', 'send-in-progress')).toBe('started');
+    await expect(transition('uazapi', 0, instance, true)).rejects.toThrow('em andamento');
+    await db.exec("update whatsapp_transport_attempts set uncertain = true where operation_key = 'send-in-progress'");
+    await db.exec("insert into comm_whatsapp_scheduled_messages values ('scheduled', null)");
+    await expect(transition('uazapi', 0, instance, false)).rejects.toThrow('pendentes');
+    await db.query("insert into whatsapp_transport_diagnostics(provider, instance_id) values ('uazapi', $1)", [instance]);
+    await transition('uazapi', 0, instance, true);
+    expect(await readState()).toEqual({ provider: 'uazapi', revision: 1 });
+    expect(await reserve(0, 'whapi', 'other')).toBe('changed');
+    expect(await reserve(1, 'uazapi', 'send-in-progress')).toBe('uncertain');
+    expect((await db.query('select status from comm_whatsapp_scheduled_messages')).rows).toEqual([{ status: 'scheduled' }]);
+
+    await db.exec('select whatsapp_transport_note_uazapi_outage(1, now())');
+    expect(await reserve(1, 'uazapi', 'recover-first')).toBe('recovering');
+    await db.exec("update whatsapp_transport_diagnostics set recovery_status = 'available_history_imported' where provider='uazapi'");
+    expect(await reserve(1, 'uazapi', 'recover-first')).toBe('started');
+    await db.exec('set role authenticated');
+    await expect(db.exec('select whatsapp_transport_note_uazapi_outage(1, now())')).rejects.toThrow('permission denied');
+  } finally {
+    await db.close();
+  }
+}, 30_000);
+
+test('reconcilia ID nativo somente na mesma conversa canônica e preserva mensagens distintas com texto igual', async () => {
+  const db = new PGlite();
+  try {
+    const persistDeclaration = aliases.slice(aliases.indexOf('CREATE OR REPLACE FUNCTION public.comm_whatsapp_persist_message('),
+      aliases.indexOf("language plpgsql security definer set search_path = ''"));
+    await db.exec([
+      'create role anon; create role authenticated; create role service_role;',
+      'create table comm_whatsapp_channels (id uuid primary key);',
+      "insert into comm_whatsapp_channels values ('" + channel + "');",
+      'create table comm_whatsapp_messages (id uuid primary key default gen_random_uuid(), channel_id uuid, chat_id uuid, direction text, external_message_id text, media_id text, unique (channel_id, external_message_id));',
+      'create table comm_whatsapp_pending_message_statuses (channel_id uuid, external_message_id text, delivery_status text, status_updated_at timestamptz, error_message text);',
+      'create function comm_whatsapp_resolve_canonical_chat_uuid(uuid, text) returns uuid language sql as $$ select $2::uuid $$;',
+      'create function comm_whatsapp_update_message_status(uuid,text,text,timestamptz,text) returns boolean language sql as $$ select true $$;',
+      persistDeclaration + [
+        'language sql as $$',
+        'insert into public.comm_whatsapp_messages(channel_id, chat_id, direction, external_message_id, media_id)',
+        'values (p_channel_id, p_external_chat_id::uuid, p_direction, p_external_message_id, p_media_id)',
+        'on conflict (channel_id, external_message_id) do update set media_id = excluded.media_id',
+        'returning chat_id, id, true, 0, true;',
+        '$$;',
+      ].join('\n'),
+      aliases,
+    ].join('\n'));
+
+    const firstChat = '33333333-3333-3333-3333-333333333333';
+    const anotherChat = '44444444-4444-4444-4444-444444444444';
+    const persist = (chat: string, id: string) => db.query(
+      "select * from public.comm_whatsapp_persist_message($1,$2,null,null,null,'repetido','inbound',now(),false,$3,'inbound','text','received','repetido',null,null,null,null,now(),null)",
+      [channel, chat, id],
+    );
+    await persist(firstChat, 'zapi:old:shared-native-id');
+    await persist(firstChat, 'uazapi:new:shared-native-id');
+    await persist(firstChat, 'uazapi:new:distinct-native-id');
+    await persist(anotherChat, 'uazapi:other:shared-native-id');
+    expect((await db.query('select external_message_id from comm_whatsapp_messages order by 1')).rows).toEqual([
+      { external_message_id: 'uazapi:new:distinct-native-id' },
+      { external_message_id: 'uazapi:other:shared-native-id' },
+      { external_message_id: 'zapi:old:shared-native-id' },
+    ]);
+    expect((await db.query("select public.whatsapp_transport_resolve_message_alias($1,'uazapi:new:shared-native-id') as id", [channel])).rows)
+      .toEqual([{ id: 'zapi:old:shared-native-id' }]);
+  } finally {
+    await db.close();
+  }
+}, 30_000);

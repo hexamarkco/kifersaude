@@ -113,7 +113,7 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (previousError) throw new Error(`Nao foi possivel carregar estado de presenca: ${previousError.message}`);
 
-    if (transport.provider === 'zapi') {
+    if (transport.provider !== 'whapi') {
       const presence = previous && previous.observed_at >= transport.changedAt &&
         isWhapiTransientPresenceStatus(previous.status) &&
         !isWhapiPresenceSnapshotStale(previous.status, previous.observed_at)
@@ -168,7 +168,7 @@ Deno.serve(async (req: Request) => {
     try {
       presence = await fetchWhapiPresence({ token: settings.token, entryId });
       if (presence && isWhapiTransientPresenceStatus(presence.status)) {
-        preserveStaleTransientPresence = Boolean(previous)
+        preserveStaleTransientPresence = previous !== null
           && previous.status === presence.status
           && isWhapiPresenceSnapshotStale(previous.status, previous.observed_at);
 

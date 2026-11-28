@@ -68,3 +68,7 @@ Repositories convertem erro de infraestrutura em uma mensagem/erro consistente n
 ## Áreas ainda em transição
 
 Alguns módulos continuam maiores que o desejado: `WhatsAppInboxScreen.tsx`, a implementação interna de `commWhatsAppService`, `leads-api`, o worker de campanhas e partes de configuração. As fronteiras públicas já foram separadas; novas mudanças devem extrair uma responsabilidade por vez, com teste de caracterização, sem reescrita integral.
+
+## Transporte WhatsApp
+
+A reserva de despacho no Supabase vincula cada tentativa à revisão ativa. O catálogo de capacidades, os adaptadores e o processamento de mídias ficam em `supabase/functions/_shared/comm-whatsapp/`. Os workers mantêm janelas, permissões, segmentação e regras comerciais no CRM. O Inbox usa os UUIDs do Supabase mesmo após uma troca. Recibos externos são conciliados com identificadores por provedor e instância. O caminho de recuperação da Uazapi usa o cron de enriquecimento e registra mensagens históricas sem passar pelo agendador de atendimento em tempo real. Consulte a [matriz e o procedimento de operação](integrations/uazapi.md).

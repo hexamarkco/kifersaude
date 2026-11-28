@@ -1,6 +1,6 @@
 # Provedores de WhatsApp
 
-A operação usa um provedor por vez no canal principal. A Z-API é a escolha para a operação regular e a WHAPI Cloud fica disponível para contingência manual. Em instalações existentes, a primeira aplicação da migration mantém a seleção WHAPI até um administrador ativar a Z-API.
+O canal principal pode operar com Whapi Cloud, Z-API ou Uazapi. Um administrador ativa a integração pelo CRM, após confirmar o número e revisar o estado dos envios. As migrations preservam a seleção existente. Consulte a [matriz dos três provedores e o procedimento de implantação, recuperação e retorno](uazapi.md).
 
 O painel de operações cobre agora as 107 operações documentadas (96 rotas distintas) de Mensagens, Contatos, Grupos, Comunidades, Canais/Newsletter e Listas de transmissão. Consulte o [catálogo de operações, acesso e limitações](zapi-operations.md). Essa cobertura amplia as ações disponíveis no painel; a matriz abaixo também descreve limitações dos fluxos tradicionais do Inbox e da sincronização automática.
 
@@ -13,7 +13,7 @@ O painel de operações cobre agora as 107 operações documentadas (96 rotas di
 - **Entrada.** `comm-whatsapp-webhook` usa a mesma persistência para as mensagens normalizadas. A autenticação, a validação da instância e a tradução dos callbacks da Z-API ficam em módulos próprios. Os eventos tardios de status podem completar a conciliação do histórico do provedor anterior.
 - **Ferramentas operacionais.** Os scripts `recover-whatsapp-messages.mjs` e `reconcile-whatsapp-identities.mjs` são ferramentas legadas. A recuperação remota da WHAPI continua restrita à WHAPI e à identidade já verificada. Use o painel para trocar o provedor. O MCP consulta a situação e usa a seleção persistida para envios.
 
-## Matriz de compatibilidade
+## Referência de Whapi Cloud e Z-API
 
 | Recurso | Implementação atual e dependência WHAPI | Recurso Z-API e comportamento no CRM | Compatibilidade |
 |---|---|---|---|

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.57.4';
-import { isZapiMediaId, isZapiMessageId } from './comm-whatsapp/zapi.ts';
+import { isProviderMediaId, messageProvider } from './comm-whatsapp/contracts.ts';
 import {
   buildWhapiDirectChatId,
   extractWhapiParticipantDigits,
@@ -704,7 +704,7 @@ export async function applyCommWhatsAppMessageMutation(
 ): Promise<CommWhatsAppMessageMutationResult> {
   const { data, error } = await supabaseAdmin.rpc('comm_whatsapp_apply_message_mutation', {
     p_channel_id: input.channelId,
-    p_target_external_message_id: input.targetExternalMessageId,
+    p_target_external_message_id: await resolveWhatsAppMessageAlias(supabaseAdmin, input.channelId, input.targetExternalMessageId),
     p_mutation_type: input.mutationType,
     p_event_external_message_id: input.eventExternalMessageId || null,
     p_occurred_at: input.occurredAt,
@@ -3868,7 +3868,7 @@ export async function archiveCommWhatsAppMediaFromWhapi(supabaseAdmin: SupabaseC
       const rawFallbackMime = params.fallbackMimeType?.trim();
       return {
         blob: cachedBlob,
-        mimeType: rawFallbackMime && !isZapiMediaId(mediaId)
+        mimeType: rawFallbackMime && !isProviderMediaId(mediaId)
           ? stripMimeParameters(rawFallbackMime) : cachedBlob.type || 'application/octet-stream',
         fileName: params.fallbackFileName?.trim() || mediaId,
         cached: true,
@@ -3876,7 +3876,7 @@ export async function archiveCommWhatsAppMediaFromWhapi(supabaseAdmin: SupabaseC
     }
   }
 
-  if (isZapiMediaId(mediaId)) throw new Error('O arquivo da Z-API ainda não está disponível no histórico.');
+  if (isProviderMediaId(mediaId)) throw new Error('O anexo do provedor de origem ainda não está disponível no histórico.');
   if (!params.token) throw new Error('O arquivo não está no histórico e o provedor de origem não está configurado.');
   const result = await fetchWhapiMediaBlob(params);
   if (mediaId) {
@@ -4274,8 +4274,8 @@ export async function persistCommWhatsAppMessage(
     p_sender_phone: input.senderPhone,
     p_status_updated_at: input.statusUpdatedAt,
     p_error_message: input.errorMessage,
-    p_metadata: input.externalMessageId && isZapiMessageId(input.externalMessageId)
-      ? { ...input.metadata, provider: 'zapi' }
+    p_metadata: input.externalMessageId && messageProvider(input.externalMessageId) !== 'whapi'
+      ? { ...input.metadata, provider: messageProvider(input.externalMessageId) }
       : input.metadata,
     p_media_id: input.mediaId,
     p_media_url: input.mediaUrl,
@@ -4917,6 +4917,15 @@ export async function syncWhapiInboxChatMessages(
     : syncWhapiDirectChatMessages(supabaseAdmin, params);
 }
 
+async function resolveWhatsAppMessageAlias(admin: SupabaseClient, channelId: string, externalId: string) {
+  if (messageProvider(externalId) === 'whapi') return externalId;
+  const { data, error } = await admin.rpc('whatsapp_transport_resolve_message_alias', {
+    p_channel_id: channelId, p_external_id: externalId,
+  });
+  if (error || typeof data !== 'string') throw new Error('Não foi possível localizar a referência da mensagem.');
+  return data;
+}
+
 export async function updateCommWhatsAppMessageStatus(
   supabaseAdmin: SupabaseClient,
   input: {
@@ -4929,7 +4938,7 @@ export async function updateCommWhatsAppMessageStatus(
 ): Promise<boolean> {
   const { data, error } = await supabaseAdmin.rpc('comm_whatsapp_update_message_status', {
     p_channel_id: input.channelId,
-    p_external_message_id: input.externalMessageId,
+    p_external_message_id: await resolveWhatsAppMessageAlias(supabaseAdmin, input.channelId, input.externalMessageId),
     p_delivery_status: input.deliveryStatus,
     p_status_updated_at: input.statusUpdatedAt,
     p_error_message: input.errorMessage ?? null,

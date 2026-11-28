@@ -1,10 +1,10 @@
-import { createWhatsAppDispatch, getZapiContactStatus, readWhatsAppTransport, type DispatchRequest, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
+import { messageProvider } from '../_shared/comm-whatsapp/contracts.ts';
+import { createWhatsAppDispatch, dispatchWhatsAppText, checkWhatsAppContact, isWhatsAppDispatchPaused, readWhatsAppTransport, type DispatchRequest, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
 import { authorizeDashboardUser, isServiceRoleRequest } from '../_shared/dashboard-auth.ts';
 import { generateTextForFeature } from '../_shared/ai-router.ts';
 import { AI_FEATURES } from '../_shared/ai-feature-registry.ts';
 import {
   buildWhapiDirectChatId,
-  checkWhapiContactStatus,
   corsHeaders,
   ensureCommWhatsAppSettings,
   ensurePrimaryChannel,
@@ -2546,7 +2546,7 @@ async function executeStageBurst(params: {
         senderName: params.senderName,
         statusUpdatedAt: nowIso,
         errorMessage: null,
-        mediaId: externalMessageId.startsWith('zapi:') ? extractWhapiMediaId(payload) || null : null,
+        mediaId: messageProvider(externalMessageId) !== 'whapi' ? extractWhapiMediaId(payload) || null : null,
         mediaUrl: step.media_url,
         mediaMimeType: null,
         mediaFileName: step.media_filename,
@@ -3088,11 +3088,7 @@ async function dispatchCampaignMessage(params: {
   const { admin, token, chatId, phone, step, text, beforeAttempt, key } = params;
   const dispatch = await createWhatsAppDispatch(admin, { phone, key, beforeAttempt });
   if (step.media_url) return sendCampaignMedia(token, chatId, step, text, beforeAttempt, dispatch);
-  return dispatch(`${WHAPI_BASE_URL}/messages/text`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ to: chatId, body: text }),
-  });
+  return dispatchWhatsAppText(dispatch, { chatId, text, token });
 }
 
 async function sendCampaignMedia(
@@ -4016,7 +4012,7 @@ async function sendTarget(params: {
       senderName: params.senderName,
       statusUpdatedAt: nowIso,
       errorMessage: null,
-      mediaId: externalMessageId.startsWith('zapi:') ? extractWhapiMediaId(payload) || null : null,
+      mediaId: messageProvider(externalMessageId) !== 'whapi' ? extractWhapiMediaId(payload) || null : null,
       mediaUrl: step.media_url,
       mediaMimeType: null,
       mediaFileName: step.media_filename,
@@ -4217,8 +4213,7 @@ async function validatePendingWhatsAppTargets(
       return;
     }
 
-    const outcome = transport.provider === 'zapi' ? await getZapiContactStatus(phoneDigits, transport)
-      : (await checkWhapiContactStatus({ token, contactId: phoneDigits })).outcome;
+    const outcome = await checkWhatsAppContact(phoneDigits, transport, token);
     checkedCount += 1;
 
     if (outcome === 'unknown') {
@@ -4619,6 +4614,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'process') {
+      if (await isWhatsAppDispatchPaused(supabaseAdmin)) return createJsonResponse({ success: true, processed: 0, paused: true });
       const run = await createWorkerRun(supabaseAdmin, { action, source, campaignId: campaignId || null });
       try {
         const result = await processCampaigns(supabaseAdmin, { campaignId: campaignId || undefined, limit: body.limit });

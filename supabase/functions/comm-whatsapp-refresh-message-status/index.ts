@@ -151,6 +151,7 @@ async function loadRefreshableMessages(
     .eq('direction', 'outbound')
     .not('external_message_id', 'is', null)
     .not('external_message_id', 'like', 'zapi:%')
+    .not('external_message_id', 'like', 'uazapi:%')
     .order(params.staleBefore ? 'delivery_status_checked_at' : 'message_at', {
       ascending: Boolean(params.staleBefore),
       nullsFirst: Boolean(params.staleBefore),
@@ -325,7 +326,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if ((await readWhatsAppTransport(supabaseAdmin)).provider === 'zapi') {
+    if ((await readWhatsAppTransport(supabaseAdmin)).provider !== 'whapi') {
       return new Response(JSON.stringify({ refreshed: [], checked: 0, updated: 0, source: 'webhook' }), {
         status: 200,
         headers: jsonHeaders,

@@ -1,6 +1,6 @@
 import { normalizeFlowMessageVariations, type FlowMessageVariation } from './domain/message-variations.ts';
 import { resolveMessageVariation } from './domain/resolve-message-variation.ts';
-import { createWhatsAppDispatch, getZapiContactStatus, hasWhatsAppDispatchCredentials, readWhatsAppTransport, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
+import { createWhatsAppDispatch, checkWhatsAppContact, hasWhatsAppDispatchCredentials, isWhatsAppDispatchPaused, readWhatsAppTransport, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.57.4';
@@ -1122,10 +1122,10 @@ const checkWhatsAppExistence = async (supabase: SupabaseClient, telefone?: strin
   }
 
   const state = await readWhatsAppTransport(supabase);
-  if (state.provider === 'zapi') {
-    const outcome = await getZapiContactStatus(digits, state);
+  if (state.provider !== 'whapi') {
+    const outcome = await checkWhatsAppContact(digits, state);
     if (outcome === 'invalid') return { exists: false, chatId: null };
-    if (outcome !== 'valid') throw new TemporaryWhapiError('A Z-API não confirmou o telefone consultado.');
+    if (outcome !== 'valid') throw new TemporaryWhapiError('O provedor não confirmou o telefone consultado.');
     return { exists: true, chatId: `${digits}@s.whatsapp.net` };
   }
 
@@ -1335,7 +1335,7 @@ async function sendWhatsappMessages({
 
   const executionId = crypto.randomUUID();
   for (const [index, content] of messages.entries()) {
-    if (transport.provider === 'zapi') {
+    if (transport.provider !== 'whapi') {
       await sendAutoContactMessage({
         supabase, lead: { telefone: phoneNumber }, contentType: 'text', content,
         operationKey: `manual-automation:${executionId}:${index}`, transport,
@@ -2910,6 +2910,7 @@ async function processFlowJobs({
   leadId?: string;
   cascadeDepth?: number;
 }): Promise<void> {
+  if (await isWhatsAppDispatchPaused(supabase)) return;
   const flowDailyUsageCache = new Map<string, { count: number }>();
   const nowIso = new Date().toISOString();
   const maxCascadeDepth = 5;
@@ -3893,7 +3894,7 @@ async function sendAutoContactMessage({
       body: JSON.stringify(body),
     }, WHAPI_REQUEST_TIMEOUT_MS);
   } catch (error) {
-    if (error instanceof WhatsAppTransportError || transport.provider === 'zapi') throw error;
+    if (error instanceof WhatsAppTransportError || transport.provider !== 'whapi') throw error;
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new TemporaryWhapiError('Tempo esgotado ao enviar mensagem no WhatsApp.');
     }

@@ -1,6 +1,7 @@
-import { getZapiCredentials, readWhatsAppTransport, WhatsAppTransportError, type WhatsAppProvider } from '../_shared/comm-whatsapp/transport.ts';
-import { switchWhatsAppProvider, verifyWhatsAppProvider } from './providers.ts';
-// @ts-expect-error Deno npm import
+import { getZapiCredentials, readWhatsAppTransport, WhatsAppTransportError, withWhatsAppOperation, type WhatsAppProvider } from '../_shared/comm-whatsapp/transport.ts';
+import { isWhatsAppProvider, ProviderRequestError, whatsappCapabilities } from '../_shared/comm-whatsapp/contracts.ts';
+import { getUazapiCredentials } from '../_shared/comm-whatsapp/uazapi.ts';
+import { manageUazapiConnection, switchWhatsAppProvider, verifyWhatsAppProvider } from './providers.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { authorizeDashboardUser } from '../_shared/dashboard-auth.ts';
 import { resolveMcpServiceActor } from '../_shared/mcp-internal-actor.ts';
@@ -28,14 +29,15 @@ declare const Deno: {
 };
 
 type AdminRequestBody = {
-  action?: 'getConfig' | 'saveConfig' | 'refreshHealth' | 'switchProvider';
+  action?: 'getConfig' | 'saveConfig' | 'refreshHealth' | 'switchProvider' | 'connectUazapi' | 'disconnectUazapi' | 'recoverHistory';
   provider?: WhatsAppProvider;
   revision?: number;
   transferPending?: boolean;
   enabled?: boolean;
+  pairWithChannelPhone?: boolean;
 };
 
-const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
+const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 
 const createAdminClient = () => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -55,11 +57,13 @@ async function buildAdminState(supabaseAdmin: ReturnType<typeof createAdminClien
   const webhookSecret = getCommWhatsAppWebhookSecret();
   const transport = await readWhatsAppTransport(supabaseAdmin);
   const { data: providerDiagnostics, error: diagnosticsError } = await supabaseAdmin
-    .from('whatsapp_transport_diagnostics').select('provider,last_webhook_at,last_inbound_at,checked_at,phone,connected,error');
+    .from('whatsapp_transport_diagnostics').select('provider,last_webhook_at,last_inbound_at,checked_at,phone,connected,error,outage_started_at,recovered_connection_at,recovery_status,last_recovery_at,webhook_verified');
   if (diagnosticsError) throw new Error('Não foi possível carregar os diagnósticos dos provedores.');
   const zapi = providerDiagnostics?.find((row) => row.provider === 'zapi');
+  const uazapi = providerDiagnostics?.find((row) => row.provider === 'uazapi');
   const whapi = providerDiagnostics?.find((row) => row.provider === 'whapi');
   const zapiConfigured = Boolean(getZapiCredentials(transport));
+  const uazapiConfigured = Boolean(getUazapiCredentials(Deno.env.get));
   const { count: uncertainAttempts, error: attemptsError } = await supabaseAdmin
     .from('whatsapp_transport_attempts').select('id', { count: 'exact', head: true })
     .is('finished_at', null).eq('uncertain', true);
@@ -71,6 +75,7 @@ async function buildAdminState(supabaseAdmin: ReturnType<typeof createAdminClien
       .eq('channel_id', channel.id)
       .eq('event_type', 'message')
       .not('event_key', 'like', 'message:zapi:%')
+      .not('event_key', 'like', 'message:uazapi:%')
       .order('received_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -79,7 +84,7 @@ async function buildAdminState(supabaseAdmin: ReturnType<typeof createAdminClien
       .select('message_at')
       .eq('channel_id', channel.id)
       .eq('direction', 'inbound')
-      .or('external_message_id.is.null,external_message_id.not.like.zapi:%')
+      .or('external_message_id.is.null,and(external_message_id.not.like.zapi:%,external_message_id.not.like.uazapi:%)')
       .order('message_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -103,23 +108,24 @@ async function buildAdminState(supabaseAdmin: ReturnType<typeof createAdminClien
         ? 'receiving_messages'
         : 'waiting_first_event';
 
-  const zapiDiagnostics = {
-    status: zapi?.error ? 'error' : zapi?.last_inbound_at ? 'receiving_messages'
-      : zapi?.last_webhook_at ? 'message_event_missing' : 'waiting_first_event',
-    lastWebhookAt: zapi?.last_webhook_at ?? null,
-    lastMessageWebhookAt: zapi?.last_inbound_at ?? null,
-    lastInboundMessageAt: zapi?.last_inbound_at ?? null,
-    lastError: zapi?.error ?? null,
+  const remote = transport.provider === 'uazapi' ? uazapi : zapi;
+  const remoteDiagnostics = {
+    status: remote?.error ? 'error' : remote?.last_inbound_at ? 'receiving_messages'
+      : remote?.last_webhook_at ? 'message_event_missing' : 'waiting_first_event',
+    lastWebhookAt: remote?.last_webhook_at ?? null,
+    lastMessageWebhookAt: remote?.last_inbound_at ?? null,
+    lastInboundMessageAt: remote?.last_inbound_at ?? null,
+    lastError: remote?.error ?? null,
   };
   const safeChannel = sanitizeChannelForClient(channel);
-  const zapiActive = transport.provider === 'zapi';
+  const remoteActive = transport.provider !== 'whapi';
   return {
-    channel: zapiActive ? {
+    channel: remoteActive ? {
       ...safeChannel,
-      connection_status: zapi?.connected === true ? 'AUTH' : zapi?.connected === false ? 'DISCONNECTED' : 'unknown',
-      health_status: zapi?.connected === true ? 'AUTH' : zapi?.connected === false ? 'DISCONNECTED' : 'unknown',
-      phone_number: zapi?.phone ?? null,
-      last_health_check_at: zapi?.checked_at ?? null,
+      connection_status: remote?.connected === true ? 'AUTH' : remote?.connected === false ? 'DISCONNECTED' : 'unknown',
+      health_status: remote?.connected === true ? 'AUTH' : remote?.connected === false ? 'DISCONNECTED' : 'unknown',
+      phone_number: remote?.phone ?? null,
+      last_health_check_at: remote?.checked_at ?? null,
       health_snapshot: {},
       limits_snapshot: {},
     } : safeChannel,
@@ -128,22 +134,29 @@ async function buildAdminState(supabaseAdmin: ReturnType<typeof createAdminClien
       revision: transport.revision,
       uncertainAttempts: uncertainAttempts ?? 0,
       providers: {
-        whapi: { configured: Boolean(settings.token), webhookConfigured: Boolean(webhookSecret),
+        whapi: { capabilities: whatsappCapabilities.whapi, configured: Boolean(settings.token), webhookConfigured: Boolean(webhookSecret),
           checkedAt: whapi?.checked_at ?? channel.last_health_check_at, phone: whapi?.phone ?? channel.phone_number,
           connected: whapi?.connected ?? null, error: whapi?.error ?? null },
-        zapi: { configured: zapiConfigured, webhookConfigured: (Deno.env.get('ZAPI_WEBHOOK_SECRET')?.trim().length ?? 0) >= 32,
+        zapi: { capabilities: whatsappCapabilities.zapi, configured: zapiConfigured, webhookConfigured: (Deno.env.get('ZAPI_WEBHOOK_SECRET')?.trim().length ?? 0) >= 32,
           checkedAt: zapi?.checked_at ?? null, phone: zapi?.phone ?? null, connected: zapi?.connected ?? null,
           error: zapi?.error ?? null, lastWebhookAt: zapi?.last_webhook_at ?? null, lastInboundAt: zapi?.last_inbound_at ?? null,
           webhookUrl: buildWebhookUrl(supabaseUrl) + '&provider=zapi' },
+        uazapi: { capabilities: whatsappCapabilities.zapi, configured: uazapiConfigured, webhookConfigured: (Deno.env.get('UAZAPI_WEBHOOK_SECRET')?.trim().length ?? 0) >= 32,
+          checkedAt: uazapi?.checked_at ?? null, phone: uazapi?.phone ?? null, connected: uazapi?.connected ?? null,
+          error: uazapi?.error ?? null, lastWebhookAt: uazapi?.last_webhook_at ?? null, lastInboundAt: uazapi?.last_inbound_at ?? null,
+          webhookUrl: buildWebhookUrl(supabaseUrl) + '&provider=uazapi',
+          outageStartedAt: uazapi?.outage_started_at ?? null, recoveredConnectionAt: uazapi?.recovered_connection_at ?? null,
+          webhookVerified: uazapi?.webhook_verified ?? null,
+          recoveryStatus: uazapi?.recovery_status ?? null, lastRecoveryAt: uazapi?.last_recovery_at ?? null },
       },
     },
     config: {
       enabled: settings.enabled,
-      tokenConfigured: zapiActive ? zapiConfigured : Boolean(settings.token),
-      webhookUrl: buildWebhookUrl(supabaseUrl) + (zapiActive ? '&provider=zapi' : ''),
+      tokenConfigured: transport.provider === 'uazapi' ? uazapiConfigured : remoteActive ? zapiConfigured : Boolean(settings.token),
+      webhookUrl: buildWebhookUrl(supabaseUrl) + (remoteActive ? '&provider=' + transport.provider : ''),
       webhookAuthentication: 'legacy_query',
       webhookHeaderName: webhookSecret ? COMM_WHATSAPP_WEBHOOK_SECRET_HEADER : null,
-      webhookDiagnostics: zapiActive ? zapiDiagnostics : {
+      webhookDiagnostics: remoteActive ? remoteDiagnostics : {
         status: webhookMessageStatus,
         lastWebhookAt: channel.last_webhook_received_at,
         lastMessageWebhookAt,
@@ -301,25 +314,54 @@ Deno.serve(async (req: Request) => {
 
     if (action === 'refreshHealth') {
       const provider = body.provider ?? (await readWhatsAppTransport(supabaseAdmin)).provider;
-      if (provider !== 'whapi' && provider !== 'zapi') {
+      if (!isWhatsAppProvider(provider)) {
         throw new WhatsAppTransportError('Selecione um provedor válido.', false, 400);
       }
-      if (provider === 'whapi' && !body.provider) await refreshHealth(supabaseAdmin);
-      else await verifyWhatsAppProvider(supabaseAdmin, provider);
+      if (provider === 'whapi' && !body.provider) {
+        const transport = await readWhatsAppTransport(supabaseAdmin);
+        if (transport.provider !== 'whapi') throw new WhatsAppTransportError('O provedor mudou. Atualize a tela.');
+        await withWhatsAppOperation(supabaseAdmin, transport, () => refreshHealth(supabaseAdmin));
+      } else await verifyWhatsAppProvider(supabaseAdmin, provider, buildWebhookUrl(supabaseUrl));
     }
 
     if (action === 'switchProvider') {
       if (!isAdmin || !actorId) throw new WhatsAppTransportError('Somente administradores podem trocar o provedor.', false, 403);
-      if ((body.provider !== 'whapi' && body.provider !== 'zapi') || typeof body.revision !== 'number' || !Number.isInteger(body.revision)) {
+      if (!isWhatsAppProvider(body.provider) || typeof body.revision !== 'number' || !Number.isInteger(body.revision)) {
         throw new WhatsAppTransportError('Selecione um provedor e atualize a tela antes da troca.', false, 400);
       }
       await switchWhatsAppProvider(supabaseAdmin, {
-        provider: body.provider, revision: body.revision, actorId, transferPending: body.transferPending === true,
+        provider: body.provider, revision: body.revision, actorId, transferPending: body.transferPending === true, webhookUrl: buildWebhookUrl(supabaseUrl),
       });
     }
 
+    let pairing: Awaited<ReturnType<typeof manageUazapiConnection>> | undefined;
+    if (action === 'connectUazapi' || action === 'disconnectUazapi' || action === 'recoverHistory') {
+      if (!isAdmin || !actorId) throw new WhatsAppTransportError('Somente administradores podem gerenciar esta instância.', false, 403);
+      const transport = await readWhatsAppTransport(supabaseAdmin);
+      if (body.revision !== transport.revision) throw new WhatsAppTransportError('O provedor mudou. Atualize a tela antes de continuar.');
+      if (action === 'recoverHistory') {
+        if (transport.provider !== 'uazapi' || !settings.enabled) {
+          throw new WhatsAppTransportError('Ative o canal com a Uazapi para importar o histórico disponível.');
+        }
+        const { error } = await supabaseAdmin.rpc('whatsapp_transport_request_uazapi_history', { p_revision: transport.revision });
+        if (error) throw new WhatsAppTransportError('Não foi possível solicitar a importação.', false, 503);
+      } else {
+        const channel = await ensurePrimaryChannel(supabaseAdmin);
+        const phone = body.pairWithChannelPhone ? channel.phone_number : undefined;
+        if (body.pairWithChannelPhone && !phone) throw new WhatsAppTransportError('O número do canal ainda não está definido.');
+        pairing = await withWhatsAppOperation(supabaseAdmin, transport, () => manageUazapiConnection(action, phone || undefined));
+        if (action === 'disconnectUazapi' && transport.provider === 'uazapi') {
+          const { error } = await supabaseAdmin.rpc('whatsapp_transport_note_uazapi_outage', {
+            p_revision: transport.revision, p_observed_at: getNowIso(),
+          });
+          if (error) throw new WhatsAppTransportError('A instância foi desconectada. Atualize a conexão para conferir o estado.', false, 503);
+        }
+        await verifyWhatsAppProvider(supabaseAdmin, 'uazapi');
+      }
+    }
+
     const state = await buildAdminState(supabaseAdmin);
-    return new Response(JSON.stringify({ success: true, ...state }), {
+    return new Response(JSON.stringify({ success: true, ...state, ...(pairing ? { pairing } : {}) }), {
       status: 200,
       headers: jsonHeaders,
     });
@@ -328,7 +370,7 @@ Deno.serve(async (req: Request) => {
     return new Response(
       JSON.stringify({ error: error instanceof Error ? error.message : 'Erro interno no admin do WhatsApp.' }),
       {
-        status: error instanceof WhatsAppTransportError ? error.status : 500,
+        status: error instanceof WhatsAppTransportError || error instanceof ProviderRequestError ? error.status : 500,
         headers: jsonHeaders,
       },
     );

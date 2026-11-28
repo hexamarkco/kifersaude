@@ -2008,7 +2008,7 @@
 
 .kds-skeleton,
 .panel-skeleton {
-  background: var(--bg-inset);
+  background: color-mix(in srgb, var(--bg-inset) 90%, var(--text-primary) 10%);
   box-shadow: none;
 }
 

@@ -5,7 +5,7 @@ import { test, vi } from 'vitest';
 import { PanelAdaptiveLoadingFrame } from '../AsyncContent';
 import { BlogTabSkeletonList } from '../ApplicationSkeletons';
 import { DesignSystemProvider } from '../DesignSystemProvider';
-import { AppLoadingBoundary, AppLoadingScreen, LoadingState } from '../LoadingState';
+import { AppLoadingBoundary, AppLoadingScreen, LoadingState, Skeleton } from '../LoadingState';
 import { LOADING_CYCLE_MS } from '../../useMinimumLoading';
 import { PANEL_THEME_STORAGE_KEY } from '../../themePreference';
 
@@ -106,11 +106,55 @@ test('initial loads show the branded indicator without presenting the empty resu
   } finally { loaded.unmount(); }
 });
 
-test('blog loading describes itself and supplies table and card layouts', () => {
+test('blog loading describes itself and follows the article card layout', () => {
   const view = render(<BlogTabSkeletonList />);
   try {
     assert.equal(view.container.querySelector('[role="status"]')?.getAttribute('aria-label'), 'Carregando artigos');
-    assert.equal(view.container.querySelectorAll('.kds-collection-table tbody tr').length, 4);
-    assert.equal(view.container.querySelectorAll('.kds-collection-cards .kds-surface').length, 4);
+    assert.equal(view.container.querySelectorAll('.kds-blog-skeleton-card .kds-blog-skeleton-cover').length, 6);
+  } finally { view.unmount(); }
+});
+
+test('the initial skeleton is replaced immediately when content arrives', () => {
+  function Example() {
+    const [loading, setLoading] = useState(true);
+    return <>
+      <button onClick={() => setLoading(false)}>Concluir</button>
+      <PanelAdaptiveLoadingFrame loading={loading} hasContent={!loading} placeholder={<Skeleton variant="table-row" />}>
+        <p>Contatos disponíveis</p>
+      </PanelAdaptiveLoadingFrame>
+    </>;
+  }
+  const view = render(<Example />);
+  try {
+    assert.ok(view.container.querySelector('[role="status"] .kds-skeleton'));
+    assert.equal(view.container.querySelector('.kds-loading-monogram'), null);
+    assert.ok(!view.container.textContent?.includes('Contatos disponíveis'));
+    act(() => view.container.querySelector('button')?.click());
+    assert.ok(view.container.textContent?.includes('Contatos disponíveis'));
+    assert.equal(view.container.querySelector('[role="status"]'), null);
+  } finally { view.unmount(); }
+});
+
+test('refresh keeps the existing content mounted and uses a compact KS indicator', () => {
+  function Example() {
+    const [loading, setLoading] = useState(false);
+    return <>
+      <button onClick={() => setLoading((current) => !current)}>Atualizar</button>
+      <PanelAdaptiveLoadingFrame loading={loading} hasContent overlayLabel="Atualizando contatos">
+        <p data-testid="loaded-content">Contatos disponíveis</p>
+      </PanelAdaptiveLoadingFrame>
+    </>;
+  }
+  const view = render(<Example />);
+  try {
+    const content = view.container.querySelector('[data-testid="loaded-content"]');
+    assert.ok(content);
+    act(() => view.container.querySelector('button')?.click());
+    assert.equal(view.container.querySelector('[data-testid="loaded-content"]'), content);
+    assert.ok(view.container.querySelector('[role="status"] .kds-loading-monogram-control'));
+    assert.equal(content.parentElement?.getAttribute('aria-busy'), 'true');
+    act(() => view.container.querySelector('button')?.click());
+    assert.equal(view.container.querySelector('[data-testid="loaded-content"]'), content);
+    assert.equal(view.container.querySelector('[role="status"]'), null);
   } finally { view.unmount(); }
 });

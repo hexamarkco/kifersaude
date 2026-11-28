@@ -1,4 +1,4 @@
-import { useMinimumLoading, LoadingMonogram, Heading, Text, Image } from '../../../../design-system';
+import { LoadingState, Skeleton, Heading, Text, Image } from '../../../../design-system';
 import { IconButton, ActionSurface, Input } from '../../../../design-system';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -277,7 +277,6 @@ export default function WhatsAppMediaDrawer({
   const [recentEmojis, setRecentEmojis] = useState<string[]>(readStoredRecents);
   const [mediaItems, setMediaItems] = useState<TenorMediaItem[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
-  const showMediaLoading = useMinimumLoading(mediaLoading);
   const [mediaError, setMediaError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -533,10 +532,14 @@ export default function WhatsAppMediaDrawer({
               ))}
             </div>
           )
-        ) : showMediaLoading ? (
-          <div className="comm-media-picker-empty-state">
-            <LoadingMonogram size="section" label={`Carregando ${mode === 'gif' ? 'GIFs' : 'figurinhas'}`} />
-          </div>
+        ) : mediaLoading ? (
+          <LoadingState label={`Carregando ${mode === 'gif' ? 'GIFs' : 'figurinhas'}`} placeholder={
+            <div className={mode === 'gif' ? 'grid grid-cols-3 gap-3' : 'grid grid-cols-4 gap-3'}>
+              {Array.from({ length: mode === 'gif' ? 6 : 8 }, (_, index) => (
+                <Skeleton key={index} variant="block" className="aspect-square h-auto w-full" />
+              ))}
+            </div>
+          } />
         ) : mediaError ? (
           <div className="comm-media-picker-empty-state">
             <Heading level={3} className="comm-media-picker-empty-title">Falha ao carregar</Heading>

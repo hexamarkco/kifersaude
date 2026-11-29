@@ -3,9 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Save,
   Facebook,
-  MessageCircle,
   RefreshCcw,
-  Sparkles,
   Tag,
 } from "lucide-react";
 
@@ -15,6 +13,7 @@ import { toast } from "../../../lib/toast";
 import { IntegrationsSkeleton, PanelAdaptiveLoadingFrame } from '../../../design-system';
 import {
   Alert,
+  Badge,
   Button,
   Card,
   CardIcon,
@@ -22,7 +21,6 @@ import {
   SectionHeader,
   Switch,
   FilterSelect,
-  SegmentedControl,
 } from "../../../design-system";
 import WhatsAppApiSettingsPanel from "./components/WhatsAppApiSettingsPanel";
 import MetaAdsPanel from "./components/MetaAdsPanel";
@@ -283,12 +281,18 @@ const normalizeRoutingSettings = (
   }, {} as AiRoutingFormState);
 };
 
-export default function IntegrationsScreen() {
-  const [activeSection, setActiveSection] = useConfigParam(
+type IntegrationSection = "overview" | "ai" | "whatsapp" | "meta" | "tracking";
+
+export default function IntegrationsScreen({ section, onOpen }: {
+  section?: IntegrationSection;
+  onOpen?: (section: Exclude<IntegrationSection, "overview">) => void;
+} = {}) {
+  const [savedSection, setSavedSection] = useConfigParam(
     "section",
     ["overview", "ai", "whatsapp", "meta", "tracking"] as const,
     "overview",
   );
+  const activeSection = section ?? savedSection;
   const [aiProviderIntegrations, setAiProviderIntegrations] = useState<
     Record<AiProvider, IntegrationSetting | null>
   >({
@@ -790,34 +794,14 @@ export default function IntegrationsScreen() {
       stageClassName="min-h-[460px]"
     >
       <div className="kds-automation-integrations space-y-5">
-        {activeSection === "overview" ? (
+        {activeSection === "overview" && (
           <IntegrationsOverview
-            onOpen={setActiveSection}
+            onOpen={onOpen ?? setSavedSection}
             trackingLoading={loadingMetaPixel || loadingGtm}
             trackingError={metaPixelLoadError || gtmLoadError}
             pixelConfigured={Boolean(metaPixelId.trim())}
             gtmConfigured={Boolean(gtmId.trim())}
           />
-        ) : (
-          <>
-            <SectionHeader
-              eyebrow="Canais e inteligência"
-              title={activeSection === "ai" ? "Provedor de IA" : activeSection === "whatsapp" ? "WhatsApp" : activeSection === "meta" ? "Meta Ads" : "Rastreamento"}
-              description="Configure cada conector por finalidade, sem misturar credenciais, automações e rastreamento."
-            />
-            <SegmentedControl
-              items={[
-                { id: "overview", label: "Visão geral" },
-                { id: "ai", label: "Inteligência artificial", icon: Sparkles },
-                { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
-                { id: "meta", label: "Meta Ads", icon: Facebook },
-                { id: "tracking", label: "Rastreamento", icon: Tag },
-              ]}
-              value={activeSection}
-              onChange={setActiveSection}
-              listClassName="flex-nowrap overflow-x-auto"
-            />
-          </>
         )}
 
         {activeSection === "meta" && <MetaAdsPanel />}
@@ -1027,18 +1011,17 @@ export default function IntegrationsScreen() {
         </section>}
 
         {activeSection === "whatsapp" && <section className="space-y-4">
-          <SectionHeader title="Conexão do WhatsApp" description="Conecte o canal de WhatsApp para uso nos fluxos de automação." />
           <WhatsAppApiSettingsPanel />
         </section>}
 
         {activeSection === "tracking" && <section className="space-y-5">
-          <SectionHeader title="Rastreamento da landing page" description="Configure os códigos usados em /lp para medir conversões e campanhas." />
+          <SectionHeader title="Rastreamento da landing page" description="Gerencie os identificadores usados para medir conversões e campanhas." descriptionPlacement="visible" />
 
           <Alert tone="info">
             Os identificadores abaixo são aplicados automaticamente na landing page de conversão.
           </Alert>
 
-          <div className="grid md:grid-cols-2 gap-6">
+          <div className="kds-automation-summary-grid">
             <Card>
               <div className="flex items-center space-x-3 mb-4">
                 <CardIcon tone="gold">
@@ -1048,6 +1031,9 @@ export default function IntegrationsScreen() {
                   <Heading level={3} className="font-[var(--font-display)] text-lg font-semibold text-[var(--text-primary)]">
                     Meta Pixel
                   </Heading>
+                  <Badge tone={metaPixelLoadError ? "danger" : metaPixelId.trim() && !loadingMetaPixel ? "success" : "neutral"}>
+                    {loadingMetaPixel ? "Consultando" : metaPixelLoadError ? "Indisponível" : (metaPixelIntegration?.settings && metaPixelId.trim()) ? "Identificador preenchido" : "Sem identificador"}
+                  </Badge>
                   <Text className="text-sm text-[var(--text-muted)]">
                     Código de rastreamento do Facebook/Instagram
                   </Text>
@@ -1109,6 +1095,9 @@ export default function IntegrationsScreen() {
                   <Heading level={3} className="font-[var(--font-display)] text-lg font-semibold text-[var(--text-primary)]">
                     Google Tag Manager
                   </Heading>
+                  <Badge tone={gtmLoadError ? "danger" : gtmId.trim() && !loadingGtm ? "success" : "neutral"}>
+                    {loadingGtm ? "Consultando" : gtmLoadError ? "Indisponível" : (gtmIntegration?.settings && gtmId.trim()) ? "Identificador preenchido" : "Sem identificador"}
+                  </Badge>
                   <Text className="text-sm text-[var(--text-muted)]">
                     Container do GTM para a landing page
                   </Text>

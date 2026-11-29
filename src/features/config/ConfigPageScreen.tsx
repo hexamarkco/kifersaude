@@ -1,16 +1,13 @@
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Plus } from "lucide-react";
 import { Navigate, useLocation } from "react-router-dom";
 
 import { useAuth } from "../../contexts/AuthContext";
 import { useConfig } from "../../contexts/ConfigContext";
 import { Alert, Button, PageHeader, Tabs, type TabItem } from "../../design-system";
-import { Plus } from "lucide-react";
 import { useState } from "react";
-import AiConfigScreen from "./ai/AiConfigScreen";
-import AutoContactFlowSettingsScreen from "./automation/AutoContactFlowSettingsScreen";
+import AutomationHubScreen from "./AutomationHubScreen";
 import FormsScreen from "./forms/FormsScreen";
 import SystemSettingsScreen from "./general/SystemSettingsScreen";
-import IntegrationsScreen from "./integrations/IntegrationsScreen";
 import LinksScreen from "./links/LinksScreen";
 import { CONFIG_TAB_DEFINITIONS, getAllowedConfigTabs, getConfigAreaForTab, type ConfigArea, type ConfigTabType } from "./shared/configTabs";
 import { useConfigParam } from "./shared/useConfigTab";
@@ -43,6 +40,8 @@ export default function ConfigPageScreen({ area = "settings" }: { area?: ConfigA
     return <Navigate replace to={{ pathname: requestedArea === "automation" ? "/painel/automacoes" : "/painel/config", search: location.search }} />;
   }
 
+  if (area === "automation") return <AutomationHubScreen />;
+
   if (allowedTabs.length === 0) {
     return (
       <div className="w-full">
@@ -57,7 +56,6 @@ export default function ConfigPageScreen({ area = "settings" }: { area?: ConfigA
   const activeAllowedTab = allowedTabs.some((tab) => tab.id === activeTab)
     ? activeTab
     : allowedTabs[0].id;
-  const isAutomationWorkspace = area === "automation" && activeAllowedTab === "automation";
   const query = new URLSearchParams(location.search);
   const section = query.get('section');
   const leadTab = query.get('leadTab');
@@ -68,18 +66,10 @@ export default function ConfigPageScreen({ area = "settings" }: { area?: ConfigA
     : section === 'leads' ? (leadTab === 'origins' ? 'De onde chegam as oportunidades.' : leadManager?.title ?? 'Um funil que acompanha a sua rotina.')
     : section === 'contracts' ? (contractManager?.title ?? 'Configurações de contratos')
     : 'O painel, do seu jeito.';
-  const title = area === 'automation'
-    ? activeAllowedTab === 'integrations' ? 'Tudo conectado à sua operação.' : activeAllowedTab === 'ai' ? 'Inteligência com direção.' : 'Rotinas que trabalham com você.'
-    : activeAllowedTab === 'users' ? 'As pessoas por trás do cuidado.'
+  const title = activeAllowedTab === 'users' ? 'As pessoas por trás do cuidado.'
     : activeAllowedTab === 'links' ? 'Uma página com o seu jeito.'
     : activeAllowedTab === 'forms' ? isFormEditorOpen ? 'Editor de formulários' : 'O primeiro passo da conversa.' : systemTitle;
-  const description = area === 'automation'
-    ? activeAllowedTab === 'integrations'
-      ? 'Acompanhe os serviços usados pela equipe e o que precisa de atenção.'
-      : activeAllowedTab === 'ai'
-        ? 'Defina como a IA apoia a sua equipe em cada tarefa.'
-        : 'Organize jornadas, mensagens e regras de acompanhamento.'
-    : activeAllowedTab === 'users'
+  const description = activeAllowedTab === 'users'
       ? 'Gerencie quem participa da operação e seus perfis de acesso.'
       : activeAllowedTab === 'links'
         ? 'Seu perfil, seus contatos e os caminhos para começar uma conversa.'
@@ -119,31 +109,25 @@ export default function ConfigPageScreen({ area = "settings" }: { area?: ConfigA
       value={activeAllowedTab}
       onChange={handleTabChange}
       variant="underline"
-      ariaLabel={area === "automation" ? "Automações, integrações e IA" : "Áreas de configurações"}
+      ariaLabel="Áreas de configurações"
       listClassName="kds-config-tabs-scrollable flex-nowrap overflow-x-auto"
       triggerClassName="shrink-0 whitespace-nowrap"
     />
   );
   return (
-    <div className={`kds-config-screen panel-page-shell w-full ${area === "automation" ? "kds-automation-area" : area === "settings" ? "kds-settings-area" : "space-y-6"}`}>
-      {area === "automation" && !(isAutomationWorkspace && query.has("flowId")) && areaNavigation}
-      {!isAutomationWorkspace && (
-        <PageHeader
-          title={title}
-          description={description}
-          descriptionPlacement="visible"
-          actions={headerActions}
-        >
-          {area === "settings" && areaNavigation}
-        </PageHeader>
-      )}
+    <div className="kds-config-screen panel-page-shell kds-settings-area w-full">
+      <PageHeader
+        title={title}
+        description={description}
+        descriptionPlacement="visible"
+        actions={headerActions}
+      >
+        {areaNavigation}
+      </PageHeader>
 
       <div className="min-w-0">
           {activeAllowedTab === "system" && <SystemSettingsScreen />}
           {activeAllowedTab === "users" && <UsersScreen createDialogOpen={createUserDialogOpen} onCreateDialogOpenChange={setCreateUserDialogOpen} />}
-          {activeAllowedTab === "automation" && <AutoContactFlowSettingsScreen />}
-          {activeAllowedTab === "integrations" && <IntegrationsScreen />}
-          {activeAllowedTab === "ai" && <AiConfigScreen />}
           {activeAllowedTab === "links" && (
             <LinksScreen
               showPageHeader={false}

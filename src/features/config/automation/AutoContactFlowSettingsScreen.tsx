@@ -14,7 +14,6 @@ import {
   Film,
   Globe2,
   Image as ImageIcon,
-  Info,
   MessageCircle,
   Mic,
   Plus,
@@ -104,6 +103,7 @@ import {
   IconButton,
   DialogShell,
   PageHeader,
+  SegmentedControl,
   Tabs,
 } from "../../../design-system";
 
@@ -114,12 +114,6 @@ type TemplateDraft = {
 };
 
 const workspaces = ['flows', 'templates', 'operation'] as const;
-const workspaceHeadings = {
-  flows: { title: 'Rotinas que trabalham com você.', description: 'Organize jornadas, mensagens e regras de acompanhamento.' },
-  templates: { title: 'Mensagens com a sua voz.', description: 'Organize os modelos que a equipe reutiliza nas jornadas.' },
-  operation: { title: 'Acompanhe cada execução.', description: 'Consulte a situação dos fluxos e os registros de mensagens automáticas.' },
-};
-
 export default function AutoContactFlowSettingsScreen() {
   const { leadOrigins, options } = useConfig();
   const { requestConfirmation, ConfirmationDialog } = useConfirmationModal();
@@ -149,6 +143,7 @@ export default function AutoContactFlowSettingsScreen() {
   );
   const [leadStatuses, setLeadStatuses] = useState<LeadStatusConfig[]>([]);
   const [loadingFlow, setLoadingFlow] = useState(true);
+  const [settingsLoadError, setSettingsLoadError] = useState(false);
   const [savingFlow, setSavingFlow] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [savingTemplateId, setSavingTemplateId] = useState<string | null>(null);
@@ -236,7 +231,7 @@ export default function AutoContactFlowSettingsScreen() {
   const loadAutoContactSettings = async () => {
     const requestId = ++settingsLoadRequestIdRef.current;
     setLoadingFlow(true);
-
+    setSettingsLoadError(false);
     try {
       const [integration, statusConfig] = await Promise.all([
         configService.getIntegrationSetting(AUTO_CONTACT_INTEGRATION_SLUG),
@@ -256,6 +251,8 @@ export default function AutoContactFlowSettingsScreen() {
       setMonitoringDraft(normalized.monitoring);
       setLoggingDraft(normalized.logging);
       setLeadStatuses(statusConfig);
+    } catch {
+      if (requestId === settingsLoadRequestIdRef.current) setSettingsLoadError(true);
     } finally {
       if (requestId === settingsLoadRequestIdRef.current) {
         setLoadingFlow(false);
@@ -1766,41 +1763,37 @@ export default function AutoContactFlowSettingsScreen() {
   const hasFlowSnapshot = autoContactIntegration !== null;
 
   const workspaceHeader = !activeFlowId && (
-    <PageHeader className="kds-automation-page-header"
-      {...workspaceHeadings[activeWorkspace]}
-      descriptionPlacement="visible"
-      actions={<div className="kds-automation-header-actions">
-        {activeWorkspace === "flows" && autoContactIntegration && <Button onClick={() => setNewFlowDraft({ name: '', triggerType: 'lead_created' })}><Plus className="kds-control-icon" />Novo fluxo</Button>}
-        {activeWorkspace === "templates" && autoContactIntegration && <Button onClick={handleAddTemplate} disabled={savingTemplate}><Plus className="kds-control-icon" />Novo modelo</Button>}
-      </div>}
-    >
-      <Tabs
+    <div className="kds-automation-section-toolbar">
+      <SegmentedControl
         items={[{ id: "flows", label: "Fluxos" }, { id: "templates", label: "Modelos de mensagem" }, { id: "operation", label: "Operação" }]}
         value={activeWorkspace}
         onChange={setActiveWorkspace}
-        className="kds-automation-workspace-tabs"
-        listClassName="flex-nowrap overflow-x-auto"
-        variant="underline"
         ariaLabel="Visões das automações"
+        listClassName="flex-nowrap overflow-x-auto"
       />
-    </PageHeader>
+      <div className="kds-automation-header-actions">
+        {activeWorkspace === "flows" && autoContactIntegration && <Button onClick={() => setNewFlowDraft({ name: '', triggerType: 'lead_created' })}><Plus className="kds-control-icon" />Novo fluxo</Button>}
+        {activeWorkspace === "templates" && autoContactIntegration && <Button onClick={handleAddTemplate} disabled={savingTemplate}><Plus className="kds-control-icon" />Novo modelo</Button>}
+      </div>
+    </div>
   );
 
   if (!autoContactIntegration && !loadingFlow) {
     return (
       <div className="space-y-5">
         {workspaceHeader}
-      <Alert tone="warning" className="items-start">
-        <Info className="w-5 h-5 text-[var(--text-secondary)] mt-1" />
-        <div className="space-y-1 text-sm text-[var(--text-primary)]">
-          <Text className="font-semibold">
-            Integração de automação não encontrada.
-          </Text>
-          <Text>
+        {activeFlowId && <Button variant="secondary" onClick={closeFlowEditor}>Voltar aos fluxos</Button>}
+        {settingsLoadError ? (
+          <Alert tone="danger" title="Não foi possível carregar as automações."
+            action={<Button variant="secondary" onClick={() => void loadAutoContactSettings()}>Tentar novamente</Button>}
+          >
+            Tente carregar novamente para ver os fluxos e os modelos de mensagem.
+          </Alert>
+        ) : (
+          <Alert tone="warning" title="Integração de automação não encontrada.">
             Configure a integração para cadastrar fluxos e modelos de mensagem.
-          </Text>
-        </div>
-      </Alert>
+          </Alert>
+        )}
       </div>
     );
   }

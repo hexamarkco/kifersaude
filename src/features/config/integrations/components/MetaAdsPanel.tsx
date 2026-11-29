@@ -1,4 +1,5 @@
-import { Heading, Text } from '../../../../design-system';
+import { Activity, AlertCircle, Inbox, Send } from 'lucide-react';
+import { Heading, KpiCard, LoadingState, RecordFieldsSkeleton, Text } from '../../../../design-system';
 import { useState } from 'react';
 import { Alert, Button, Card, Field, Select, Input, SectionHeader } from '../../../../design-system';
 import { metaConnectionLabel } from '../domain/metaAds';
@@ -34,26 +35,23 @@ export default function MetaAdsPanel() {
   const forms = snapshot ? Object.entries({ ...snapshot.settings.forms, ...(snapshot.settings.formId ? { [snapshot.settings.formId]: snapshot.settings.commercialField } : {}) }) : [];
   const attribution = snapshot?.attributions.find((item) => item.id === selected);
   return <section className="space-y-4">
-    <SectionHeader title="Meta Ads" description="Acompanhe os formulários, a origem das oportunidades e as avaliações comerciais." />
-    <Button variant="secondary" onClick={() => void state.refresh()} loading={state.loading}>Atualizar recebimentos</Button>
+    <SectionHeader title="Recebimento de leads" description="Acompanhe formulários e avaliações comerciais." descriptionPlacement="visible"
+      action={<Button variant="secondary" onClick={() => void state.refresh()} loading={state.loading}>Atualizar recebimentos</Button>} />
+    {state.loading && !snapshot && <LoadingState label="Carregando Meta Ads" placeholder={<RecordFieldsSkeleton />} />}
     {state.error && <Alert tone="danger">{state.error}</Alert>}
     {state.message && <Alert>{state.message}</Alert>}
     {snapshot && <>
+      <section className="kds-workspace-record-metrics" aria-label="Resumo do Meta Ads">
+        <KpiCard title="Recebimentos" value={snapshot.received} trend={`${snapshot.pending} aguardando processamento`} icon={<Inbox aria-hidden="true" />} />
+        <KpiCard title="Leads importados" value={snapshot.imported} trend={`Última importação · ${date(snapshot.lastImportedAt)}`} icon={<Activity aria-hidden="true" />} />
+        <KpiCard title="Falhas de recebimento" value={snapshot.failed} data-tone="warning" icon={<AlertCircle aria-hidden="true" />} />
+        <KpiCard title="Sinais na fila de envio" value={snapshot.eventsPending} trend={`${snapshot.eventsHeld} aguardando liberação · ${snapshot.eventsFailed} com falha`} icon={<Send aria-hidden="true" />} />
+      </section>
       <Card>
         <Heading level={3} className="font-[var(--font-display)] text-lg">{metaConnectionLabel(snapshot)}</Heading>
         <Text className="mt-2 text-sm">Formulários configurados: {forms.length}</Text>
         <Text className="text-sm text-[var(--text-muted)]">A configuração do formulário não comprova a assinatura da página. O primeiro recebimento confirma o caminho até o CRM.</Text>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <Text>Recebimentos: <strong>{snapshot.received}</strong></Text>
-          <Text>Importados: <strong>{snapshot.imported}</strong></Text>
-          <Text>Aguardando processamento: <strong>{snapshot.pending}</strong></Text>
-          <Text>Falhas de recebimento: <strong>{snapshot.failed}</strong></Text>
-          <Text>Sinais aguardando liberação: <strong>{snapshot.eventsHeld}</strong></Text>
-          <Text>Sinais na fila de envio: <strong>{snapshot.eventsPending}</strong></Text>
-          <Text>Falhas nos sinais: <strong>{snapshot.eventsFailed}</strong></Text>
-        </div>
-        <Text className="mt-4 text-sm">Último recebimento: {date(snapshot.lastReceivedAt)}</Text>
-        <Text className="text-sm">Última importação concluída: {date(snapshot.lastImportedAt)}</Text>
+        <Text className="mt-4">Último recebimento · {date(snapshot.lastReceivedAt)}</Text>
       </Card>
       <Card>
         <Heading level={3} className="font-[var(--font-display)] text-lg">Mapeamento dos formulários Meta</Heading>
@@ -80,7 +78,7 @@ export default function MetaAdsPanel() {
       <Card>
         <Heading level={3} className="font-[var(--font-display)] text-lg">Leads dos anúncios: origem e resultado</Heading>
         <Text className="mt-2 text-sm text-[var(--text-muted)]">Confira de qual anúncio veio o contato e registre a modalidade, a qualificação e o fechamento da negociação.</Text>
-        <form className="my-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); state.search(search); setSelected(''); }}>
+        <form className="my-4 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); state.search(search); setSelected(''); }}>
           <Field label="Buscar lead por nome ou identificação da Meta"><Input value={search} maxLength={100} onChange={(e) => setSearch(e.target.value)} /></Field>
           <Button variant="secondary" type="submit" loading={state.loading}>Buscar</Button>
         </form>

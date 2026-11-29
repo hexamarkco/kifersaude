@@ -57,6 +57,16 @@ const fetchModelsWithPricing = async (
 };
 
 export const aiConfigService = {
+  async fetchRecentRuns(signal: AbortSignal) {
+    return supabase
+      .from("ai_call_logs")
+      .select("id, feature_key, final_model, success, created_at")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(30)
+      .abortSignal(signal);
+  },
+
   async fetchFeaturesWithConfigs(): Promise<ServiceResult<AiFeatureWithConfig[]>> {
     const { data: features, error: featErr } = await supabase
       .from(TABLE_FEATURES)

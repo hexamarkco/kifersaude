@@ -19,6 +19,9 @@ import { toast } from "../../../../lib/toast";
 import { formatConnectionStatusLabel, WhatsAppProviderOperationsPanel } from '../../../communication/whatsapp';
 import {
   Alert,
+  Badge,
+  DisclosureTrigger,
+  SectionHeader,
   Button,
   Card,
   IconButton,
@@ -46,6 +49,7 @@ export default function WhatsAppApiSettingsPanel() {
   const [autoContactSettings, setAutoContactSettings] =
     useState<AutoContactSettings | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refreshingHealth, setRefreshingHealth] = useState(false);
   const [changingProvider, setChangingProvider] = useState(false);
@@ -101,6 +105,7 @@ export default function WhatsAppApiSettingsPanel() {
   const loadSettings = useCallback(async () => {
     const requestId = ++settingsLoadRequestIdRef.current;
     setLoading(true);
+    setLoadError(false);
     setStatusMessage(null);
 
     try {
@@ -117,6 +122,7 @@ export default function WhatsAppApiSettingsPanel() {
       setEnabled(normalized.enabled);
     } catch (error) {
       if (requestId !== settingsLoadRequestIdRef.current) return;
+      setLoadError(true);
       console.error("[WhatsAppApiSettings] Error loading settings:", error);
       setStatusMessage({
         type: "error",
@@ -285,17 +291,15 @@ export default function WhatsAppApiSettingsPanel() {
   };
 
   if (!autoContactIntegration && !loading) {
-    return (
-      <Alert tone="warning">
-        <div className="flex items-start gap-3">
-        <Info className="mt-1 h-5 w-5" />
-        <div className="space-y-1 text-sm">
-          <Text className="font-semibold">
-            Integração de automação não encontrada.
-          </Text>
-          <Text>Peça ao responsável pelo sistema para concluir a configuração do WhatsApp.</Text>
-        </div>
-        </div>
+    return loadError ? (
+      <Alert tone="danger" title="Não foi possível carregar o WhatsApp."
+        action={<Button variant="secondary" onClick={() => void loadSettings()}>Tentar novamente</Button>}
+      >
+        Tente carregar novamente para verificar o estado da conexão.
+      </Alert>
+    ) : (
+      <Alert tone="warning" title="Canal de automação ainda não configurado.">
+        Peça ao responsável pelo sistema para concluir a configuração do WhatsApp.
       </Alert>
     );
   }
@@ -311,7 +315,20 @@ export default function WhatsAppApiSettingsPanel() {
       stageClassName="min-h-[340px]"
     >
       <div className="space-y-6">
-        <Card variant="muted" padding="sm">
+        <Card>
+          <SectionHeader title="Conexão do canal" description={channelPhone || "Confira a conexão antes de ativar as mensagens automáticas."} descriptionPlacement="visible"
+            action={<Button variant="secondary" onClick={handleRefreshHealth} loading={refreshingHealth}><RefreshCcw aria-hidden="true" />Atualizar conexão</Button>} />
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Badge tone={channelStatus.toUpperCase() === "AUTH" ? "success" : "warning"}>{formatConnectionStatusLabel(channelStatus)}</Badge>
+            <Badge tone={tokenConfigured ? "success" : "warning"}>{tokenConfigured ? "Acesso configurado" : "Acesso pendente"}</Badge>
+          </div>
+          <Text tone="muted" className="mt-3">
+            {webhookDiagnostics.status === "receiving_messages" ? "As mensagens estão chegando ao sistema."
+              : webhookDiagnostics.status === "error" ? "Houve uma falha no recebimento. Confira o diagnóstico abaixo."
+                : "Ainda não há recebimento de mensagens confirmado."}
+          </Text>
+        </Card>
+        <Card>
           <div className="space-y-3">
             <Heading level={3}>Provedor de WhatsApp</Heading>
             <Text className="text-sm text-[var(--text-secondary)]">
@@ -388,16 +405,7 @@ export default function WhatsAppApiSettingsPanel() {
           </div>
         </Card>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="lg:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-[var(--kds-radius-md)] border border-[var(--border-subtle)] p-4">
-            <div className="space-y-1">
-              <Heading level={3} className="text-sm font-semibold text-[var(--text-primary)]">Conexão do WhatsApp</Heading>
-              <Text className="text-sm text-[var(--text-secondary)]">{formatConnectionStatusLabel(channelStatus)}{channelPhone ? ` · ${channelPhone}` : ''}</Text>
-              <Text className="text-xs text-[var(--text-muted)]">Confira a conexão antes de ativar as mensagens automáticas.</Text>
-              <Text className="text-xs text-[var(--text-secondary)]">{webhookDiagnostics.status === "receiving_messages" ? "As mensagens estão chegando ao sistema." : webhookDiagnostics.status === "error" ? "Houve um problema ao receber a última atualização. Peça ajuda ao suporte." : "Ainda não há recebimento de mensagens confirmado. Confira a conexão antes de usar as automações."}</Text>
-            </div>
-            <Button variant="secondary" onClick={handleRefreshHealth} loading={refreshingHealth}>Atualizar conexão</Button>
-          </div>
-          <Card variant="muted" padding="sm">
+          <Card>
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <div className="text-sm font-medium text-[var(--text-primary)]">
@@ -432,8 +440,8 @@ export default function WhatsAppApiSettingsPanel() {
               </Text>
             </div>
           </Alert>
-          {transport?.activeProvider !== "zapi" && <details className="lg:col-span-2 space-y-3">
-            <summary className="cursor-pointer text-sm font-medium text-[var(--text-secondary)]">Configuração avançada para o suporte</summary>
+          {transport?.activeProvider !== "zapi" && <details className="kds-automation-global-settings lg:col-span-2">
+            <DisclosureTrigger>API e diagnóstico de recebimento</DisclosureTrigger>
             <details className="group">
               <summary className="cursor-pointer text-sm font-medium text-[var(--text-secondary)]">
                 Ajuda para configurar a conexão (responsável técnico)
@@ -467,7 +475,7 @@ export default function WhatsAppApiSettingsPanel() {
                 </div>
               </Alert>
             </details>
-            <Card variant="muted" padding="sm">
+            <Card>
               <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                 <div className="space-y-1">
                   <div className="text-sm font-medium text-[var(--text-primary)]">

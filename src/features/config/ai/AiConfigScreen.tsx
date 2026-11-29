@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
   Brain,
+  MessageSquareText,
+  SlidersHorizontal,
   Download,
   RefreshCw,
   Upload,
 } from "lucide-react";
 
 import {
-  Alert,
-  Badge,
+  KpiCard,
   Button,
   Card,
   ConfirmDialog,
@@ -19,7 +21,7 @@ import {
   SectionHeader,
   LoadingState, RecordListSkeleton, RecordFieldsSkeleton,
   useMinimumLoading,
-  Tabs,
+  SegmentedControl,
   Text,
 } from "../../../design-system";
 import { toast } from "../../../lib/toast";
@@ -42,22 +44,26 @@ import {
   buildAiFeatureCategories,
   getAiFeatureDisplayState,
 } from "./aiFeatureState";
+import AiExecutionHistory from "./components/AiExecutionHistory";
 import FeatureEditorDrawer from "./components/FeatureEditorDrawer";
 import FeatureListCard from "./components/FeatureListCard";
 import GlobalConfigSection from "./components/GlobalConfigSection";
 import { useConfigParam } from "../shared/useConfigTab";
 
-export default function AiConfigScreen() {
+const aiSections = ["features", "global", "runs"] as const;
+
+export default function AiConfigScreen({ showExecutions = false }: { showExecutions?: boolean } = {}) {
   const [features, setFeatures] = useState<AiFeatureWithConfig[]>([]);
   const [globalConfigs, setGlobalConfigs] = useState<AiGlobalConfigRow[]>([]);
   const [loading, setLoading] = useState(true);
   const showGlobalLoading = useMinimumLoading(loading);
   const [loadFailures, setLoadFailures] = useState({ features: false, global: false });
-  const [section, setSection] = useConfigParam(
+  const [requestedSection, setSection] = useConfigParam(
     "section",
-    ["features", "global"] as const,
+    aiSections,
     "features",
   );
+  const section = requestedSection === "runs" && !showExecutions ? "features" : requestedSection;
   const [editingFeature, setEditingFeature] = useState<AiFeatureWithConfig | null>(null);
   const [search, setSearch] = useState("");
   const [importConfirm, setImportConfirm] = useState<AiConfigImportPlan | null>(null);
@@ -303,8 +309,8 @@ export default function AiConfigScreen() {
       <Card padding="md" className="kds-ai-config-overview">
         <SectionHeader
           className="kds-ai-overview-header"
-          title="Inteligência artificial"
-          description="Controle central de recursos e políticas."
+          title="Configuração e manutenção"
+          description="Atualize os recursos ou transfira suas configurações."
           descriptionPlacement="visible"
           action={
             <>
@@ -342,35 +348,29 @@ export default function AiConfigScreen() {
           }
         />
 
-        <Alert tone="warning">
-          Recursos de IA devem ter permissões e limites operacionais claros.
-        </Alert>
-
-        <div className="kds-ai-summary-list" role="list" aria-label="Resumo das configurações de IA">
-          {summaryRows.map((item) => (
-            <div className="kds-ai-summary-row" role="listitem" key={item.label}>
-              <div className="min-w-0">
-                <Text className="kds-ai-summary-label">{item.label}</Text>
-                <Text className="kds-ai-summary-description">{item.description}</Text>
-              </div>
-              <Badge tone={item.tone} size="sm">{item.value}</Badge>
-            </div>
-          ))}
-        </div>
       </Card>
 
-      <Tabs
+      <section className="kds-automation-channel-grid" aria-label="Resumo das configurações de IA">
+        {summaryRows.map((item, index) => {
+          const Icon = [MessageSquareText, Activity, SlidersHorizontal][index];
+          return <KpiCard key={item.label} title={item.label} value={item.value} data-tone={item.tone} trend={item.description} icon={<Icon aria-hidden="true" />} />;
+        })}
+      </section>
+
+      <SegmentedControl
         items={[
           { id: "features", label: "Funcionalidades" },
           { id: "global", label: "Configurações globais" },
+          ...(showExecutions ? [{ id: "runs" as const, label: "Execuções" }] : []),
         ]}
         value={section}
         onChange={setSection}
-        size="sm"
-        variant="underline"
         className="kds-ai-config-tabs"
+        listClassName="flex-nowrap overflow-x-auto"
         ariaLabel="Áreas das configurações de IA"
       />
+
+      {section === "runs" && <AiExecutionHistory names={new Map(features.map(({ key, name }) => [key, name]))} />}
 
       {section === "features" && (
         <Card padding="none" className="kds-ai-options-card">

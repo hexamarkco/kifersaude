@@ -1245,7 +1245,7 @@ details[open] > .kds-disclosure-trigger .kds-disclosure-chevron { transform: rot
 .kds-automation-page .kds-record-actions .kds-button:hover { background: var(--bg-hover); }
 .kds-automation-list-toolbar {
   display: grid;
-  grid-template-columns: minmax(12rem, 23rem) minmax(8rem, 11rem) 1fr;
+  grid-template-columns: minmax(12rem, 1fr) repeat(2, minmax(9rem, 12rem)) auto;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
@@ -1387,9 +1387,9 @@ details[open] > .kds-disclosure-trigger .kds-disclosure-chevron { transform: rot
 }
 @media (max-width: 639px) {
   :is(.kds-automation-journey-grid, .kds-automation-workspace-resources, .kds-automation-paired, .kds-automation-simulation-form) { grid-template-columns: minmax(0, 1fr); }
-  .kds-automation-list-toolbar { grid-template-columns: minmax(0, 1fr) max-content; }
+  .kds-automation-list-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kds-automation-list-toolbar > :first-child { grid-column: 1 / -1; }
-  .kds-automation-list-toolbar > .kds-text { font: var(--type-caption); }
+  .kds-automation-list-toolbar > .kds-text { grid-column: 1 / -1; font: var(--type-record-secondary); }
   .kds-automation-canvas { height: 34rem; }
   .kds-automation-header-actions { justify-content: flex-end; width: 100%; }
   .kds-automation-page .kds-tab { padding-inline: var(--space-2); }
@@ -2314,24 +2314,13 @@ details[open] > .kds-disclosure-trigger .kds-disclosure-chevron { transform: rot
 }
 @media(min-width: 1536px) { .painel-theme.kifer-ds .kds-dashboard-primary-kpis { grid-template-columns: repeat(4,minmax(0,1fr)); } }
 
-.kds-integration-overview-action { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: var(--space-3); text-align: left; }
-.kds-integration-overview-action > span:first-child { flex: 1 1 auto; min-width: 0; }
-.kds-integration-overview-action > span:last-child { flex: 0 0 auto; }
 @media(max-width: 480px) {
- .kds-integration-overview-action { align-items: flex-start; flex-wrap: wrap; }
- .kds-integration-overview-action > span:first-child { flex: 1 1 100%; }
- .kds-integration-overview-action > span:last-child { margin-left: auto; }
 }
 
 .kds-ai-config-page { display: flex; min-width: 0; flex-direction: column; gap: var(--space-4); }
 .kds-ai-config-overview { display: flex; min-width: 0; flex-direction: column; gap: var(--space-4); }
 .kds-ai-config-overview .kds-page-action-bar { padding: 0; border: 0; }
 .kds-ai-config-overview .kds-page-action-buttons { margin-left: 0; }
-.kds-ai-summary-list { display: flex; flex-direction: column; border-top: var(--border-width) solid var(--border-subtle); }
-.kds-ai-summary-row { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: var(--space-4); border-bottom: var(--border-width) solid var(--border-subtle); padding-block: var(--space-3); }
-.kds-ai-summary-row:last-child { border-bottom: 0; padding-bottom: 0; }
-.kds-ai-summary-label { margin: 0; color: var(--text-primary); font: var(--type-body-sm); font-weight: var(--font-weight-semibold); }
-.kds-ai-summary-description { margin: var(--space-1) 0 0; color: var(--text-muted); font: var(--type-caption); }
 .kds-ai-options-card { min-width: 0; overflow: hidden; }
 .kds-ai-options-header { border-bottom: var(--border-width) solid var(--border-subtle); padding: var(--space-4); }
 .kds-ai-options-section-header { align-items: center; }
@@ -2460,8 +2449,6 @@ details[open] > .kds-disclosure-trigger .kds-disclosure-chevron { transform: rot
 @media(max-width: 639px) {
  .kds-ai-overview-header { align-items: flex-start; }
  .kds-ai-config-overview .kds-page-action-buttons { flex-wrap: wrap; }
- .kds-ai-summary-row { align-items: flex-start; gap: var(--space-3); }
- .kds-ai-summary-row .kds-badge { flex: 0 0 auto; }
  .kds-ai-options-header { padding: var(--space-3); }
  .kds-ai-options-section-header { align-items: flex-start; }
  .kds-ai-category-section { padding: var(--space-3); }
@@ -2896,6 +2883,64 @@ body:has(.kds-ai-editor-drawer) .kds-toast-viewport { bottom: calc(6rem + env(sa
 }
 
 /* Automações e IA — original prototype, existing execution and configuration contracts. */
+.kds-automation-breadcrumb .kds-breadcrumb-list { gap: var(--space-2); }
+.kds-automation-hub-tabs { flex-wrap: wrap; }
+.kds-automation-summary-grid,
+.kds-automation-channel-grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.kds-automation-section-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.kds-automation-section-toolbar > * { min-width: 0; max-width: 100%; }
+.kifer-ds .kds-automation-channel-card {
+  display: grid;
+  align-content: start;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--space-4);
+  min-width: 0;
+  width: 100%;
+  padding: var(--dashboard-card-padding);
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-panel);
+  text-align: left;
+}
+.kifer-ds .kds-automation-channel-card:hover { border-color: var(--border-strong); }
+.kds-automation-channel-top, .kds-automation-channel-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kds-automation-channel-top { justify-content: space-between; flex-wrap: wrap; }
+.kds-automation-channel-copy { display: grid; gap: var(--space-1); }
+.kds-automation-channel-title { font: var(--type-dashboard-card-title); }
+.kds-automation-channel-description { color: var(--text-secondary); font: var(--type-record-body); }
+.kds-automation-channel-link { color: var(--text-primary); font: var(--type-record-field-label); }
+.kds-automation-execution-list { margin: 0; padding: 0; list-style: none; }
+.kds-automation-execution-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(7rem, auto);
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  border-top: var(--border-width) solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+.kds-automation-execution-list .kds-badge { justify-self: end; }
+.kds-automation-channel-grid .kds-kpi-value { font: var(--type-ui-section); overflow-wrap: anywhere; }
+@media (max-width: 40rem) {
+  .kds-automation-execution-list > li { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
+  .kds-automation-execution-list > li > :first-child { grid-column: 1 / -1; }
+}
 .painel-theme.kifer-ds.kds-workspace-theme .kds-automation-area { display:grid; gap:var(--space-5); min-width:0; }
 .painel-theme.kifer-ds.kds-workspace-theme :is(.kds-automation-area,.kds-ai-page) .kds-page-title { font:var(--type-record-title); letter-spacing:-.035em; }
 .painel-theme.kifer-ds.kds-workspace-theme :is(.kds-automation-area,.kds-ai-page) .kds-page-description { font:var(--type-record-description); }
@@ -2939,10 +2984,6 @@ body:has(.kds-ai-editor-drawer) .kds-toast-viewport { bottom: calc(6rem + env(sa
 .painel-theme.kifer-ds :is(.kds-automation-drawer,.kds-ai-editor-drawer,.kds-ai-sandbox-drawer) .kds-drawer-body { padding:var(--dialog-body-padding); }
 .painel-theme.kifer-ds .kds-automation-detail-data { font:var(--type-record-field); padding-block:var(--space-4); border-block-start:var(--border-width) solid var(--border-subtle); }
 .painel-theme.kifer-ds .kds-ai-config-overview { padding:var(--dashboard-card-padding); box-shadow:none; }
-.painel-theme.kifer-ds .kds-ai-summary-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-3); }
-.painel-theme.kifer-ds .kds-ai-summary-row { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-2); padding:var(--space-3); border:var(--border-width) solid var(--border-subtle); border-radius:var(--radius-control); }
-.painel-theme.kifer-ds .kds-ai-summary-label { font:var(--type-record-field-label); }
-.painel-theme.kifer-ds .kds-ai-summary-description { font:var(--type-record-secondary); }
 .painel-theme.kifer-ds.kds-workspace-theme .kds-ai-feature-row { min-height:12rem; gap:var(--space-3); padding:var(--dashboard-card-padding); border-radius:var(--dashboard-card-radius); box-shadow:none; }
 .painel-theme.kifer-ds.kds-workspace-theme .kds-ai-feature-row:hover { border-color:var(--border-subtle); background:var(--bg-surface); }
 .painel-theme.kifer-ds.kds-workspace-theme .kds-ai-feature-title { font:var(--type-dashboard-card-title); }
@@ -2951,7 +2992,6 @@ body:has(.kds-ai-editor-drawer) .kds-toast-viewport { bottom: calc(6rem + env(sa
 .painel-theme.kifer-ds .kds-ai-editor-feature-name { font:var(--type-record-field-label); margin-top:var(--space-2); }
 .painel-theme.kifer-ds .kds-ai-import-review { font:var(--type-record-body); }
 .painel-theme.kifer-ds .kds-ai-global-updated { font:var(--type-record-secondary); }
-.painel-theme.kifer-ds .kds-automation-integrations .kds-integration-overview-action { font:var(--type-record-body); min-height:var(--record-table-row-height); }
 .painel-theme.kifer-ds .kds-ai-page .kds-ai-chat-layout { grid-template-columns:minmax(0,1fr) minmax(16rem,25%); gap:var(--space-4); }
 .painel-theme.kifer-ds .kds-ai-chat-card,.painel-theme.kifer-ds .kds-ai-context-card { border-radius:var(--radius-panel); box-shadow:none; }
 .painel-theme.kifer-ds .kds-ai-chat-thread { background:var(--bg-canvas); border-color:var(--border-subtle); }
@@ -2969,7 +3009,6 @@ body:has(.kds-ai-editor-drawer) .kds-toast-viewport { bottom: calc(6rem + env(sa
 @media (max-width:1023px) {
  .painel-theme.kifer-ds.kds-workspace-theme .kds-automation-area .kds-workspace-record-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3); }
  .painel-theme.kifer-ds .kds-ai-page .kds-ai-chat-layout { grid-template-columns:minmax(0,1fr); }
- .painel-theme.kifer-ds .kds-ai-summary-list { grid-template-columns:1fr; }
 }
 @media (max-width:767px) {
  .painel-theme.kifer-ds.kds-workspace-theme .kds-automation-area { gap:var(--space-4); }
@@ -2977,7 +3016,7 @@ body:has(.kds-ai-editor-drawer) .kds-toast-viewport { bottom: calc(6rem + env(sa
  .painel-theme.kifer-ds.kds-workspace-theme .kds-automation-area .kds-card-kpi { min-height:8rem; padding:var(--space-3); gap:var(--space-2); }
  .painel-theme.kifer-ds.kds-workspace-theme .kds-automation-area .kds-kpi-value { font-size:clamp(1rem,5.5vw,1.5rem); }
  .painel-theme.kifer-ds .kds-automation-journey-card,.painel-theme.kifer-ds.kds-workspace-theme .kds-ai-feature-row { padding:var(--space-4); }
- .painel-theme.kifer-ds .kds-automation-list-toolbar { grid-template-columns:minmax(0,1fr) auto; }
+ .painel-theme.kifer-ds .kds-automation-list-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .painel-theme.kifer-ds .kds-automation-list-toolbar > :first-child { grid-column:1/-1; }
  .painel-theme.kifer-ds .kds-ai-feature-actions { flex-wrap:wrap; }
  .painel-theme.kifer-ds .kds-ai-global-field-footer { flex-wrap:wrap; }

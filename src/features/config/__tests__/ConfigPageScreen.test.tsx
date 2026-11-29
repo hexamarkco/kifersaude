@@ -53,14 +53,14 @@ const renderAt = (path: string, modules: string[], canEdit = false) => {
 test('permite alternar entre as áreas autorizadas na mesma navegação', () => {
   const view = renderAt('/painel/automacoes', ['config-automation', 'config-integrations', 'config-ai', 'config-users']);
   try {
-    assert.deepEqual(Array.from(view.container.querySelectorAll('[role="tab"]')).map((button) => button.textContent), ['Automações', 'Integrações', 'IA']);
-    assert.ok(view.container.textContent?.includes('Área de automações'));
+    assert.deepEqual(Array.from(view.container.querySelectorAll('[role="tab"]')).map((button) => button.textContent), ['Visão geral', 'Automações', 'Inteligência artificial', 'WhatsApp', 'Meta Ads', 'Rastreamento']);
+    assert.ok(view.container.textContent?.includes('Área de integrações'));
     assert.equal(view.container.textContent?.includes('Área de usuários'), false);
-    const ai = Array.from(view.container.querySelectorAll('button')).find((button) => button.textContent === 'IA');
+    const ai = Array.from(view.container.querySelectorAll('button')).find((button) => button.textContent === 'Inteligência artificial');
     assert.ok(ai);
     act(() => ai.click());
     assert.ok(view.container.textContent?.includes('Área de IA'));
-    const integrations = Array.from(view.container.querySelectorAll('button')).find((button) => button.textContent === 'Integrações');
+    const integrations = Array.from(view.container.querySelectorAll('button')).find((button) => button.textContent === 'WhatsApp');
     assert.ok(integrations);
     act(() => integrations.click());
     assert.ok(view.container.textContent?.includes('Área de integrações'));
@@ -81,7 +81,7 @@ test('link anterior de IA mantém a seleção e os parâmetros para perfil com a
   try {
     assert.equal(view.container.querySelector('[data-location]')?.textContent, '/painel/automacoes?tab=ai&feature=lead-summary');
     assert.ok(view.container.textContent?.includes('Área de IA'));
-    assert.equal(view.container.querySelectorAll('[role="tab"]').length, 0);
+    assert.equal(view.container.querySelectorAll('[role="tab"]').length, 2);
   } finally { view.unmount(); }
 });
 

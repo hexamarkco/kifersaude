@@ -101,21 +101,19 @@ function OverviewAction({
     <ActionSurface
       variant="plain"
       padding="sm"
-      className="kds-integration-overview-action flex w-full items-center justify-between gap-4 text-left"
+      className="kds-automation-channel-card"
       aria-label={`Abrir configuração: ${title}`}
       onClick={onClick}
     >
-      <span className="flex min-w-0 items-start gap-3">
-        <Icon className="kds-control-icon mt-0.5 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-[var(--text-primary)]">{title}</span>
-          <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">{description}</span>
-        </span>
+      <span className="kds-automation-channel-top">
+        <span className="kds-card-icon" aria-hidden="true"><Icon /></span>
+        <Badge tone={tone}>{label}</Badge>
       </span>
-      <span className="flex shrink-0 items-center gap-2">
-        <Badge tone={tone} size="sm">{label}</Badge>
-        <ArrowRight className="kds-control-icon text-[var(--text-secondary)]" aria-hidden="true" />
+      <span className="kds-automation-channel-copy">
+        <span className="kds-automation-channel-title">{title}</span>
+        <span className="kds-automation-channel-description">{description}</span>
       </span>
+      <span className="kds-automation-channel-link">Ver detalhes <ArrowRight className="kds-control-icon" aria-hidden="true" /></span>
     </ActionSurface>
   );
 }
@@ -235,16 +233,8 @@ export default function IntegrationsOverview({
         </Alert>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-3">
-          <SectionHeader
-            title="Integrações conectadas"
-            description="Acompanhe o estado dos canais usados pela operação."
-            descriptionPlacement="visible"
-          />
-          {<LoadingState active={state.loading && !state.whatsapp && !state.meta} label="Consultando conexões" placeholder={<RecordListSkeleton rows={2} />} className="mt-4" fallback={() => (
-            <div className="mt-3">
-              <div className="border-b border-[var(--border-subtle)] last:border-b-0">
+      <LoadingState active={state.loading && !state.whatsapp && !state.meta} label="Consultando conexões" placeholder={<RecordListSkeleton rows={3} />} fallback={() => (
+            <div className="kds-automation-channel-grid">
                 <OverviewAction
                   title="WhatsApp"
                   description={whatsappStatus.description}
@@ -253,8 +243,6 @@ export default function IntegrationsOverview({
                   icon={MessageCircle}
                   onClick={() => onOpen('whatsapp')}
                 />
-              </div>
-              <div className="border-b border-[var(--border-subtle)] last:border-b-0">
                 <OverviewAction
                   title="Meta Ads"
                   description={metaStatus.description}
@@ -263,8 +251,6 @@ export default function IntegrationsOverview({
                   icon={Facebook}
                   onClick={() => onOpen('meta')}
                 />
-              </div>
-              <div className="border-b border-[var(--border-subtle)] last:border-b-0">
                 <OverviewAction
                   title="Rastreamento"
                   description={trackingStatus.description}
@@ -273,11 +259,10 @@ export default function IntegrationsOverview({
                   icon={ScanLine}
                   onClick={() => onOpen('tracking')}
                 />
-              </div>
             </div>
-          )} />}
-        </Card>
+      )} />
 
+      <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <Heading level={3} className="text-base font-semibold text-[var(--text-primary)]">Conexão e credenciais</Heading>
           <Alert tone="warning" className="mt-3">

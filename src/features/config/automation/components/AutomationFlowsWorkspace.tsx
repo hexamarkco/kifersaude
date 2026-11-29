@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, ArrowUpRight, Clock3, Edit3, GitBranch, Layers3, MessageSquareText, Pause, Play, Search, Tag, Trash2, UserRoundPlus } from 'lucide-react';
+import { Activity, ArrowUpRight, Clock3, Edit3, GitBranch, Layers3, MessageSquareText, Pause, Play, Search, SlidersHorizontal, Tag, Trash2, UserRoundPlus } from 'lucide-react';
 
 import type { AutoContactFlow } from '../../../../lib/autoContactService';
 import { automationTriggerLabels } from '../automationPresentation';
@@ -64,9 +64,13 @@ export default function AutomationFlowsWorkspace({
 }: AutomationFlowsWorkspaceProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const totalPages = Math.max(1, Math.ceil(flows.length / pageSize));
+  const [statusFilter, setStatusFilter] = useState("all");
+  const matchingFlows = statusFilter === "all"
+    ? flows
+    : flows.filter((flow) => (flow.ativo !== false) === (statusFilter === "active"));
+  const totalPages = Math.max(1, Math.ceil(matchingFlows.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
-  const visibleFlows = flows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const visibleFlows = matchingFlows.slice((safePage - 1) * pageSize, safePage * pageSize);
   const dailyCountValue = dailyAutomationLoading
     ? '…'
     : dailyAutomationError || dailyAutomationCount === null
@@ -126,16 +130,30 @@ export default function AutomationFlowsWorkspace({
                 ]}
                 aria-label="Filtrar fluxos por tag"
               />
+              <FilterSelect
+                icon={SlidersHorizontal}
+                value={statusFilter}
+                onChange={(value) => { setCurrentPage(1); setStatusFilter(value); }}
+                placeholder="Status"
+                includePlaceholderOption={false}
+                neutralValues={['all']}
+                options={[
+                  { value: 'all', label: 'Status' },
+                  { value: 'active', label: 'Ativos' },
+                  { value: 'paused', label: 'Pausados' },
+                ]}
+                aria-label="Filtrar fluxos por status"
+              />
               <Text className="kds-automation-result-count tabular-nums xl:text-right">
-                {flows.length} {flows.length === 1 ? 'fluxo encontrado' : 'fluxos encontrados'}
+                {matchingFlows.length} {matchingFlows.length === 1 ? 'fluxo encontrado' : 'fluxos encontrados'}
               </Text>
             </div>
 
-            {flows.length === 0 ? (
+            {matchingFlows.length === 0 ? (
               <EmptyState
                 icon={<Search aria-hidden="true" />}
                 title="Nenhum fluxo encontrado"
-                description="Altere a busca ou remova o filtro de tags para ver outros fluxos."
+                description="Altere a busca ou ajuste os filtros para ver outros fluxos."
               />
             ) : (
               <>
@@ -163,7 +181,10 @@ export default function AutomationFlowsWorkspace({
                             <Text as="span" size="sm" tone="muted">{flow.steps.length} {flow.steps.length === 1 ? 'etapa' : 'etapas'}</Text>
                           </div>
                           <div className="kds-automation-card-footer">
-                            <Text as="span" size="sm" tone="muted">{automationTriggerLabels[flow.triggerType]}</Text>
+                            <div className="min-w-0">
+                              <Text size="sm" weight="semibold">Gatilho</Text>
+                              <Text size="sm" tone="muted">{automationTriggerLabels[flow.triggerType]}</Text>
+                            </div>
                             <Button variant="text" size="sm" onClick={() => onEditFlow(flow.id)} aria-label={`Editar fluxo ${name}`}>
                               Ver jornada <ArrowUpRight className="kds-control-icon" aria-hidden="true" />
                             </Button>
@@ -177,7 +198,7 @@ export default function AutomationFlowsWorkspace({
                 {totalPages > 1 && <Pagination
                   currentPage={safePage}
                   totalPages={totalPages}
-                  totalItems={flows.length}
+                  totalItems={matchingFlows.length}
                   itemsPerPage={pageSize}
                   onPageChange={setCurrentPage}
                   onItemsPerPageChange={(size) => {

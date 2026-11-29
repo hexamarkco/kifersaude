@@ -14,7 +14,6 @@ import {
   Film,
   Globe2,
   Image as ImageIcon,
-  Info,
   MessageCircle,
   Mic,
   Plus,

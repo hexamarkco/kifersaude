@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock3,
   Coffee,
+  Film,
   Flame,
   Globe,
   Heart,
@@ -214,7 +215,7 @@ const MEDIA_SHORTCUTS: Record<'gif' | 'sticker', MediaShortcut[]> = {
 
 const DRAWER_MODE_TABS: TabItem<DrawerMode>[] = [
   { id: 'emoji', label: 'Emoji', icon: Smile },
-  { id: 'gif', label: 'GIF' },
+  { id: 'gif', label: 'GIF', icon: Film },
   { id: 'sticker', label: 'Figurinha', icon: Sticker },
 ];
 

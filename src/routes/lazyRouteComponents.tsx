@@ -4,6 +4,7 @@ import {
 } from '../design-system';
 import { lazyWithChunkRecovery } from './lazyImport';
 
+export const PublicBlogScreen = lazyWithChunkRecovery(() => import('../features/public-content/PublicBlogScreen'));
 export const HomePage = lazyWithChunkRecovery(() => import('../pages/public/HomePage'));
 export const LinksPage = lazyWithChunkRecovery(() => import('../pages/public/LinksPage'));
 export const FormPage = lazyWithChunkRecovery(() => import('../pages/public/FormPage'));

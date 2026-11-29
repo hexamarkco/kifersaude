@@ -78,7 +78,7 @@ test("uses the official KS signature and preserves navigation and quote action",
     const links = [...view.container.querySelectorAll("nav a")];
     assert.deepEqual(
       links.map((link) => link.textContent),
-      ["Para quem é", "Como funciona", "Sobre a Luíza", "Dúvidas"],
+      ["Para quem é", "Como funciona", "Sobre a Luíza", "Blog", "Dúvidas"],
     );
     act(() => (links[1] as HTMLAnchorElement).click());
     assert.deepEqual(view.navigated, ["como-funciona"]);

@@ -3,6 +3,7 @@ import PublicSeo from "../../components/public/PublicSeo";
 import { ArrowUpRight } from "lucide-react";
 import { Button, PublicShell, Text, TextLink } from "../../design-system";
 import PublicHomeHeader from "./components/PublicHomeHeader";
+import HomeBlog from "./components/HomeBlog";
 import HomeAudience from "./components/home/HomeAudience";
 import { HomeFaq, HomeWhatsApp } from "./components/home/HomeContact";
 import HomeFooter from "./components/home/HomeFooter";
@@ -86,6 +87,7 @@ export default function HomeScreen() {
           <HomeClarity />
           <HomeProcess onQuote={() => requestQuote()} />
           <HomeAbout />
+          <HomeBlog />
           <HomeFaq />
           <HomeQuoteForm quote={quote} />
           <HomeWhatsApp />

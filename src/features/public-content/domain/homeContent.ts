@@ -30,6 +30,7 @@ export const homeNavigation = [
   { section: "para-quem", label: "Para quem é" },
   { section: "como-funciona", label: "Como funciona" },
   { section: "sobre", label: "Sobre a Luíza" },
+  { section: "blog", label: "Blog" },
   { section: "duvidas", label: "Dúvidas" },
 ] as const;
 

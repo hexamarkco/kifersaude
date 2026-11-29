@@ -17,6 +17,9 @@ vi.mock("../../features/public-content/data/publicLeadApi", () => ({
   },
   loadPublicHomeMetrics: async () => [],
 }));
+vi.mock("../../features/public-content/data/publicBlogRepository", () => ({
+  listPublishedArticles: async () => [],
+}));
 vi.mock("../../lib/brasilLocations", () => ({
   fetchCitiesByState: async () => ["Rio de Janeiro", "Niterói"],
 }));

@@ -21,6 +21,7 @@ import {
   FormPage,
   HomePage,
   PrivacyPolicyPage,
+  PublicBlogScreen,
   LeadsManagerWrapper,
   LinksPage,
   LoginPage,
@@ -55,6 +56,8 @@ createRoot(document.getElementById('root')!).render(
           <Suspense fallback={<RouteLoading />}>
             <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/blog" element={<PublicBlogScreen />} />
+            <Route path="/blog/:slug" element={<PublicBlogScreen />} />
             <Route path="/planos" element={<Navigate to="/" replace />} />
             <Route path="/planos/:slug/:variant" element={<OperatorLandingWrapper />} />
             <Route path="/planos/:slug" element={<OperatorLandingWrapper />} />

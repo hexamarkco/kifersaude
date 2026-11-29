@@ -1,4 +1,4 @@
-import { LoadingState, Skeleton, Heading, Text, Image } from '../../../../design-system';
+import { LoadingState, Skeleton, Heading, Text, Image, ExternalLink } from '../../../../design-system';
 import { Button, IconButton, ActionSurface, Input } from '../../../../design-system';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -597,7 +597,7 @@ export default function WhatsAppMediaDrawer({
       {mode !== 'emoji' && <div className="comm-media-picker-footer">
         {sendError && <Text role="alert">{sendError}</Text>}
         {localSending && <Text role="status">Enviando mídia…</Text>}
-        <a href="https://giphy.com/" target="_blank" rel="noreferrer">Powered by GIPHY</a>
+        <ExternalLink href="https://giphy.com/" external tone="muted">Powered by GIPHY</ExternalLink>
         {mode === 'sticker' && <Text>Enviada como imagem</Text>}
       </div>}
       {!canSendMedia && mode !== 'emoji' ? (

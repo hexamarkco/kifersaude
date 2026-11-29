@@ -2246,3 +2246,45 @@ label.whatsapp-inbox-filter-option:is(:hover, :focus-within) { background: var(-
     flex-basis: 100%;
   }
 }
+
+/* Compact media picker. Only the result area scrolls. */
+.painel-theme.kifer-ds .comm-media-picker-redesign {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  background: var(--bg-surface);
+  border-radius: var(--radius-panel);
+}
+.comm-media-picker-redesign :is(.comm-media-picker-navigation,.comm-media-picker-search,.comm-emoji-picker-tabs,.comm-media-picker-shortcuts,.comm-media-picker-footer) { flex: 0 0 auto; min-width: 0; }
+.comm-media-picker-navigation { padding: var(--space-2) var(--space-3) 0; }
+.comm-media-picker-redesign .comm-media-picker-mode-tabs { display: flex; gap: var(--space-1); }
+.comm-media-picker-redesign .comm-media-picker-mode-tabs.kds-tabs-list-pill .kds-tab {
+  flex: 1 1 0; min-width: 0; padding-inline: var(--space-1); font: var(--type-record-body);
+}
+.comm-media-picker-search { padding: var(--space-2) var(--space-3); }
+.comm-media-picker-redesign :is(.comm-emoji-picker-tabs,.comm-media-picker-shortcuts) { padding: 0 var(--space-3) var(--space-2); }
+.painel-theme.kifer-ds .comm-media-picker-redesign .comm-media-picker-shortcut {
+  width: auto; min-width: max-content; flex: 0 0 auto; padding-inline: var(--space-2);
+  font: var(--type-record-secondary); border-radius: var(--radius-control);
+}
+.painel-theme.kifer-ds .comm-media-picker-redesign .comm-emoji-picker-tab,
+.painel-theme.kifer-ds .comm-media-picker-redesign .comm-emoji-picker-item { border-color: transparent; box-shadow: none; }
+.painel-theme.kifer-ds .comm-media-picker-redesign .comm-emoji-picker-tab.is-active { background: var(--brand-primary-soft); color: var(--brand-primary); }
+.comm-media-picker-redesign .comm-emoji-picker-tab.is-active::after { display: none; }
+.comm-media-picker-redesign .comm-media-picker-content {
+  flex: 1 1 auto; min-height: 0; height: 20rem; overflow-y: auto;
+  overscroll-behavior: contain; padding: var(--space-3);
+}
+.comm-media-emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.25rem, 1fr)); gap: var(--space-1); }
+.painel-theme.kifer-ds .comm-media-picker-redesign .comm-emoji-picker-item {
+  font-size: 1.25rem; width: 100%; min-width: 0; border-radius: var(--radius-control); background: transparent;
+}
+.painel-theme.kifer-ds .comm-media-picker-redesign .comm-emoji-picker-item:hover { background: var(--bg-hover); }
+.comm-media-gif-grid, .comm-media-sticker-grid { display: grid; gap: var(--space-2); grid-template-columns: repeat(2,minmax(0,1fr)); }
+.comm-media-sticker-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.painel-theme.kifer-ds .comm-media-picker-redesign .comm-media-picker-gif-card { width: 100%; min-width: 0; aspect-ratio: 4 / 3; }
+.painel-theme.kifer-ds .comm-media-picker-redesign .comm-media-picker-sticker-card { width: 100%; min-width: 0; background: transparent; }
+.comm-media-picker-redesign .comm-media-picker-empty-state { border: 0; background: transparent; }
+.comm-media-picker-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-subtle); color: var(--text-muted); font: var(--type-record-secondary); }
+.comm-media-picker-footer :is([role="alert"],[role="status"]) { flex-basis: 100%; }

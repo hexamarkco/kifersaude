@@ -1,9 +1,10 @@
 import { LoadingState, Skeleton, Heading, Text, Image } from '../../../../design-system';
-import { IconButton, ActionSurface, Input } from '../../../../design-system';
+import { Button, IconButton, ActionSurface, Input } from '../../../../design-system';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock3,
   Coffee,
+  Film,
   Flame,
   Globe,
   Heart,
@@ -14,7 +15,6 @@ import {
   Sparkles,
   Sticker,
   SunMedium,
-  X,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -201,7 +201,7 @@ const MEDIA_SHORTCUTS: Record<'gif' | 'sticker', MediaShortcut[]> = {
     { id: 'parabens', label: 'Parabéns', term: 'happy birthday', icon: PartyPopper },
     { id: 'cafe', label: 'Café', term: 'coffee', icon: Coffee },
     { id: 'reacao', label: 'Reação', term: 'reaction', icon: Sparkles },
-    { id: 'em-alta', label: 'Em alta', term: 'trending', icon: Flame },
+    { id: 'em-alta', label: 'Em alta', term: '', icon: Flame },
   ],
   sticker: [
     { id: 'coracao', label: 'Coração', term: 'heart', icon: Heart },
@@ -215,7 +215,7 @@ const MEDIA_SHORTCUTS: Record<'gif' | 'sticker', MediaShortcut[]> = {
 
 const DRAWER_MODE_TABS: TabItem<DrawerMode>[] = [
   { id: 'emoji', label: 'Emoji', icon: Smile },
-  { id: 'gif', label: 'GIF' },
+  { id: 'gif', label: 'GIF', icon: Film },
   { id: 'sticker', label: 'Figurinha', icon: Sticker },
 ];
 
@@ -269,11 +269,16 @@ export default function WhatsAppMediaDrawer({
   onSendMedia,
 }: WhatsAppMediaDrawerProps) {
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const sendingRef = useRef(false);
+  const [localSending, setLocalSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
   const [mode, setMode] = useState<DrawerMode>('emoji');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeEmojiCategoryId, setActiveEmojiCategoryId] = useState('smileys');
-  const [activeShortcutId, setActiveShortcutId] = useState(MEDIA_SHORTCUTS.gif[0].id);
+  const [activeShortcutId, setActiveShortcutId] = useState('');
   const [recentEmojis, setRecentEmojis] = useState<string[]>(readStoredRecents);
   const [mediaItems, setMediaItems] = useState<TenorMediaItem[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
@@ -310,39 +315,33 @@ export default function WhatsAppMediaDrawer({
       return;
     }
 
-    const shortcuts = MEDIA_SHORTCUTS[mode];
-    const activeShortcut = shortcuts.find((item) => item.id === activeShortcutId) ?? shortcuts[0];
-    const effectiveQuery = searchQuery.trim() || activeShortcut.term;
-    let active = true;
-
+    const activeShortcut = MEDIA_SHORTCUTS[mode].find((item) => item.id === activeShortcutId);
+    const effectiveQuery = searchQuery.trim() || activeShortcut?.term || '';
+    const controller = new AbortController();
     setMediaLoading(true);
     setMediaError(null);
-
-    void tenorMediaRepository.search(effectiveQuery, mode)
-      .then((items) => {
-        if (active) setMediaItems(items);
-      })
-      .catch((error) => {
-        if (!active) return;
-        console.error('[WhatsAppMediaDrawer] erro ao carregar mídia', error);
-        setMediaError(error instanceof Error ? error.message : 'Não foi possível carregar a biblioteca agora.');
-        setMediaItems([]);
-      })
-      .finally(() => {
-        if (active) setMediaLoading(false);
-      });
-
-    return () => { active = false; };
-  }, [activeShortcutId, isOpen, mode, searchQuery]);
+    setMediaItems([]);
+    const timeout = window.setTimeout(() => {
+      void tenorMediaRepository.search(effectiveQuery, mode, controller.signal)
+        .then((items) => { if (!controller.signal.aborted) setMediaItems(items); })
+        .catch((error) => {
+          if (controller.signal.aborted) return;
+          setMediaError(error instanceof Error ? error.message : 'Não foi possível carregar a biblioteca agora.');
+        })
+        .finally(() => { if (!controller.signal.aborted) setMediaLoading(false); });
+    }, searchQuery.trim() ? 350 : 0);
+    return () => { window.clearTimeout(timeout); controller.abort(); };
+  }, [activeShortcutId, isOpen, mode, searchQuery, retryCount]);
 
   const emojiSearchResults = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const normalizedQuery = normalize(searchQuery.trim());
     if (!normalizedQuery) {
       return null;
     }
 
     return EMOJI_CATEGORIES.flatMap((category) => category.items).filter((item) => {
-      return [item.label, ...item.keywords, item.emoji].some((value) => value.toLowerCase().includes(normalizedQuery));
+      return [item.label, ...item.keywords, item.emoji].some((value) => normalize(value).includes(normalizedQuery));
     });
   }, [searchQuery]);
 
@@ -361,21 +360,29 @@ export default function WhatsAppMediaDrawer({
   };
 
   const handleSendSelectedMedia = async (item: TenorMediaItem) => {
-    if (!canSendMedia || sendingMedia) {
-      return;
-    }
-
+    if (!canSendMedia || sendingMedia || sendingRef.current) return;
+    sendingRef.current = true;
+    setLocalSending(true);
+    setSendError(null);
     try {
       await onSendMedia(item);
       onClose();
-    } catch {
-      // The parent handles toast/error reporting.
+    } catch (error) {
+      setSendError(error instanceof Error ? error.message : 'Não foi possível enviar a mídia.');
+    } finally {
+      sendingRef.current = false;
+      setLocalSending(false);
     }
   };
 
   const handleScrollToCategory = (categoryId: string) => {
     setActiveEmojiCategoryId(categoryId);
-    sectionRefs.current[categoryId]?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    setSearchQuery('');
+    window.requestAnimationFrame(() => {
+      const section = sectionRefs.current[categoryId];
+      const scroll = scrollRef.current;
+      if (section && scroll) scroll.scrollTo({ top: scroll.scrollTop + section.getBoundingClientRect().top - scroll.getBoundingClientRect().top, behavior: 'smooth' });
+    });
   };
 
   const emojiPlaceholder = 'Pesquisar emoji';
@@ -388,8 +395,36 @@ export default function WhatsAppMediaDrawer({
       position={position}
       onClose={onClose}
       ariaLabel="Gaveta de emoji, GIF e figurinha"
-      className="comm-whatsapp-popover comm-emoji-picker comm-media-picker w-[min(calc(100vw-1.5rem),22.5rem)]"
+      className="comm-whatsapp-popover comm-emoji-picker comm-media-picker comm-media-picker-redesign"
     >
+      <SegmentedControl
+        items={DRAWER_MODE_TABS}
+        value={mode}
+        onChange={(nextMode) => {
+          setMode(nextMode);
+          setSearchQuery('');
+          setActiveShortcutId(nextMode === 'gif' ? 'em-alta' : '');
+          setMediaItems([]);
+          setMediaError(null);
+          setMediaLoading(nextMode !== 'emoji');
+          setSendError(null);
+          scrollRef.current?.scrollTo({ top: 0 });
+        }}
+        size="sm"
+        className="comm-media-picker-navigation"
+        listClassName="comm-media-picker-mode-tabs"
+      />
+      <div className="comm-media-picker-search">
+        <Input
+          type="search"
+          leftIcon={Search}
+          value={searchQuery}
+          onChange={(event) => { setSearchQuery(event.target.value); setActiveShortcutId(''); }}
+          aria-label={mode === 'emoji' ? emojiPlaceholder : mediaPlaceholder}
+          placeholder={mode === 'emoji' ? emojiPlaceholder : mediaPlaceholder}
+          maxLength={100}
+        />
+      </div>
       {mode === 'emoji' ? (
         <div className="comm-emoji-picker-tabs">
           {[
@@ -408,7 +443,7 @@ export default function WhatsAppMediaDrawer({
                 title={tab.label}
                 onClick={() => handleScrollToCategory(tab.id)}
               >
-                <Icon className="" />
+                <Icon className="kds-control-icon" aria-hidden="true" />
               </IconButton>
             );
           })}
@@ -424,9 +459,10 @@ export default function WhatsAppMediaDrawer({
                 key={shortcut.id}
                 type="button"
                 className={`comm-media-picker-shortcut ${isActive ? 'is-active' : ''}`}
-                onClick={() => setActiveShortcutId(shortcut.id)}
+                aria-pressed={isActive}
+                onClick={() => { setSearchQuery(''); setActiveShortcutId(shortcut.id); scrollRef.current?.scrollTo({ top: 0 }); }}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="kds-control-icon" aria-hidden="true" />
                 <span>{shortcut.label}</span>
               </ActionSurface>
             );
@@ -434,24 +470,7 @@ export default function WhatsAppMediaDrawer({
         </div>
       )}
 
-      <div className="px-3 pt-3">
-        <div className="comm-emoji-search">
-          <Search className="comm-emoji-search-icon h-4 w-4" />
-          <Input
-            type="text"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder={mode === 'emoji' ? emojiPlaceholder : mediaPlaceholder}
-          />
-          {searchQuery ? (
-            <IconButton aria-label="Limpar busca por emoji" variant="ghost" type="button" className="comm-emoji-search-clear" onClick={() => setSearchQuery('')}>
-              <X className="" />
-            </IconButton>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="comm-emoji-picker-scroll comm-emoji-picker-scroll-height overflow-y-auto px-3 pb-3 pt-3">
+      <div ref={scrollRef} className="comm-emoji-picker-scroll comm-emoji-picker-scroll-height comm-media-picker-content" aria-busy={mode !== 'emoji' && mediaLoading}>
         {mode === 'emoji' ? (
           searchQuery.trim() ? (
             emojiSearchResults && emojiSearchResults.length > 0 ? (
@@ -460,7 +479,7 @@ export default function WhatsAppMediaDrawer({
                   <Heading level={3} className="comm-emoji-picker-section-title">Resultados</Heading>
                   <span className="comm-emoji-picker-section-meta">{emojiSearchResults.length}</span>
                 </div>
-                <div className="grid grid-cols-6 gap-1">
+                <div className="comm-media-emoji-grid">
                   {emojiSearchResults.map((item) => (
                     <IconButton variant="ghost" size="sm" aria-label={item.label}
                       key={`${item.emoji}-${item.label}`}
@@ -487,7 +506,7 @@ export default function WhatsAppMediaDrawer({
                     <Heading level={3} className="comm-emoji-picker-section-title">Recentes</Heading>
                     <span className="comm-emoji-picker-section-meta">{recentEmojiItems.length}</span>
                   </div>
-                  <div className="grid grid-cols-6 gap-1">
+                  <div className="comm-media-emoji-grid">
                     {recentEmojiItems.map((item) => (
                       <IconButton variant="ghost" size="sm" aria-label={item.label}
                         key={`recent-${item.emoji}`}
@@ -515,7 +534,7 @@ export default function WhatsAppMediaDrawer({
                     <Heading level={3} className="comm-emoji-picker-section-title">{category.label}</Heading>
                     <span className="comm-emoji-picker-section-meta">{category.items.length}</span>
                   </div>
-                  <div className="grid grid-cols-6 gap-1">
+                  <div className="comm-media-emoji-grid">
                     {category.items.map((item) => (
                       <IconButton variant="ghost" size="sm" aria-label={item.label}
                         key={`${category.id}-${item.emoji}`}
@@ -534,7 +553,7 @@ export default function WhatsAppMediaDrawer({
           )
         ) : mediaLoading ? (
           <LoadingState label={`Carregando ${mode === 'gif' ? 'GIFs' : 'figurinhas'}`} placeholder={
-            <div className={mode === 'gif' ? 'grid grid-cols-3 gap-3' : 'grid grid-cols-4 gap-3'}>
+            <div className={mode === 'gif' ? 'comm-media-gif-grid' : 'comm-media-sticker-grid'}>
               {Array.from({ length: mode === 'gif' ? 6 : 8 }, (_, index) => (
                 <Skeleton key={index} variant="block" className="aspect-square h-auto w-full" />
               ))}
@@ -544,6 +563,7 @@ export default function WhatsAppMediaDrawer({
           <div className="comm-media-picker-empty-state">
             <Heading level={3} className="comm-media-picker-empty-title">Falha ao carregar</Heading>
             <Text className="comm-media-picker-empty-copy">{mediaError}</Text>
+            <Button size="sm" variant="secondary" onClick={() => setRetryCount((value) => value + 1)}>Tentar novamente</Button>
           </div>
         ) : mediaItems.length === 0 ? (
           <div className="comm-media-picker-empty-state">
@@ -551,23 +571,18 @@ export default function WhatsAppMediaDrawer({
             <Text className="comm-media-picker-empty-copy">Tente outra busca ou um atalho acima.</Text>
           </div>
         ) : (
-          <div className={mode === 'gif' ? 'grid grid-cols-3 gap-3' : 'grid grid-cols-4 gap-3'}>
+          <div className={mode === 'gif' ? 'comm-media-gif-grid' : 'comm-media-sticker-grid'}>
             {mediaItems.map((item) => (
               <ActionSurface variant="plain" padding="none"
                 key={item.id}
                 type="button"
-                disabled={!canSendMedia || sendingMedia}
+                disabled={!canSendMedia || sendingMedia || localSending}
                 title={item.title}
                 onClick={() => void handleSendSelectedMedia(item)}
                 className={mode === 'gif' ? 'comm-media-picker-gif-card' : 'comm-media-picker-sticker-card'}
               >
                 {mode === 'gif' ? (
-                  <>
-                    <Image src={item.previewUrl} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
-                    <div className="comm-media-picker-gif-overlay">
-                      <span>{item.title}</span>
-                    </div>
-                  </>
+                  <Image src={item.previewUrl} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
                 ) : (
                   <Image src={item.previewUrl} alt={item.title} className="h-full w-full object-contain p-2" loading="lazy" />
                 )}
@@ -577,21 +592,14 @@ export default function WhatsAppMediaDrawer({
         )}
       </div>
 
-      <SegmentedControl
-        items={DRAWER_MODE_TABS}
-        value={mode}
-        onChange={(nextMode) => {
-          setMode(nextMode);
-          setSearchQuery('');
-          if (nextMode !== 'emoji') {
-            setActiveShortcutId(MEDIA_SHORTCUTS[nextMode][0].id);
-          }
-        }}
-        size="sm"
-        className="mx-3 mb-3 mt-1"
-        listClassName="comm-media-picker-mode-tabs"
-      />
 
+
+      {mode !== 'emoji' && <div className="comm-media-picker-footer">
+        {sendError && <Text role="alert">{sendError}</Text>}
+        {localSending && <Text role="status">Enviando mídia…</Text>}
+        <a href="https://giphy.com/" target="_blank" rel="noreferrer">Powered by GIPHY</a>
+        {mode === 'sticker' && <Text>Enviada como imagem</Text>}
+      </div>}
       {!canSendMedia && mode !== 'emoji' ? (
         <div className="border-t border-[var(--border-subtle)] px-4 pb-4 text-center text-[11px] font-medium text-[var(--text-muted)]">
           {mediaDisabledReason || 'Selecione uma conversa para enviar GIFs e figurinhas.'}

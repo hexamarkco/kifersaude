@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 
-import { whatsappMediaRepository } from '../data';
+import { downloadDrawerMedia, whatsappMediaRepository } from '../data';
 import type { CommWhatsAppChat } from '../domain/types';
 import { buildMediaSummaryText } from '../domain/inboxPresentation';
 import { createClientRequestId } from '../domain/messageRequestId';
@@ -13,6 +13,7 @@ type InboxDrawerMediaItem = {
   title: string;
   mimeType: string;
   previewUrl?: string;
+  provider?: 'giphy';
 };
 
 type InboxDrawerMediaSenderOptions = {
@@ -53,6 +54,9 @@ export const useInboxDrawerMediaSender = ({
       throw new Error(disabledReason);
     }
 
+    // Download selected GIPHY media directly in the browser; existing uploads
+    // keep their normal authentication, validation and retry mechanism.
+    const file = item.provider === 'giphy' ? await downloadDrawerMedia(item) : null;
     const clientRequestId = createClientRequestId();
     const [messageAt] = allocateOptimisticMessageTimestamps(selectedChat.id, 1);
     const optimisticMessage = buildOptimisticOutgoingMessage({
@@ -69,7 +73,12 @@ export const useInboxDrawerMediaSender = ({
       },
     });
 
-    appendLocalOutgoingMessage(optimisticMessage, {
+    appendLocalOutgoingMessage(optimisticMessage, file ? {
+      kind: 'media',
+      mediaKind: item.sendKind,
+      file,
+      clientRequestId,
+    } : {
       kind: 'remote_media',
       mediaKind: item.sendKind,
       remoteUrl: item.sendUrl,
@@ -85,7 +94,12 @@ export const useInboxDrawerMediaSender = ({
       setSendingByChatId((current) => ({ ...current, [sendChatId]: true }));
 
       try {
-        const sendResult = await whatsappMediaRepository.sendRemote({
+        const sendResult = file ? await whatsappMediaRepository.send({
+          chatId: selectedChat.external_chat_id,
+          kind: item.sendKind,
+          file,
+          clientRequestId,
+        }) : await whatsappMediaRepository.sendRemote({
           chatId: selectedChat.external_chat_id,
           kind: item.sendKind,
           remoteUrl: item.sendUrl,

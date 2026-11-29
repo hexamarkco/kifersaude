@@ -196,6 +196,7 @@ const resetMocks = () => {
   mocks.sendText.mockReset();
   mocks.sendMedia.mockReset();
   mocks.sendRemote.mockReset();
+  mocks.downloadDrawerMedia.mockReset();
   mocks.rememberLocalPreview.mockReset();
   mocks.toastInfo.mockReset();
   mocks.toastWarning.mockReset();
@@ -452,4 +453,27 @@ test('respeita o bloqueio do canal antes de enfileirar uma resposta interativa',
   } finally {
     view.unmount();
   }
+});
+
+test('envia mídia GIPHY como arquivo pelo fluxo existente de anexos', async () => {
+  resetMocks();
+  const file = new File(['sample'], 'giphy.mp4', { type: 'video/mp4' });
+  mocks.downloadDrawerMedia.mockResolvedValue(file);
+  mocks.sendMedia.mockResolvedValue({ messageId: 'giphy-1', status: 'sent' });
+  const state = createOptions();
+  let sending: MessageSending | null = null;
+  const view = render(<Harness options={state.options} capture={(value) => { sending = value; }} />);
+  try {
+    await act(async () => {
+      await sending?.handleSendDrawerMedia({
+        provider: 'giphy', sendKind: 'video', sendUrl: 'https://media.giphy.com/media/example/giphy.mp4',
+        title: 'GIF', mimeType: 'video/mp4',
+      });
+    });
+    assert.equal(mocks.downloadDrawerMedia.mock.calls.length, 1);
+    assert.equal(mocks.sendRemote.mock.calls.length, 0);
+    assert.equal(mocks.sendMedia.mock.calls.length, 1);
+    assert.equal((mocks.sendMedia.mock.calls[0]?.[0] as { file: File }).file, file);
+    assert.deepEqual(state.patches.map(({ patch }) => patch.delivery_status), ['sent']);
+  } finally { view.unmount(); }
 });

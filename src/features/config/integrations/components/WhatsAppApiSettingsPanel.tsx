@@ -437,13 +437,13 @@ export default function WhatsAppApiSettingsPanel() {
             {transport && selectedProvider !== transport.activeProvider && (
               <div className="space-y-2">
                 <Text className="text-sm text-[var(--text-muted)]">
-                  A troca exige o mesmo número do canal principal e aguarda as tentativas em andamento.
+                  A troca exige o mesmo número do canal principal e aguarda os envios em andamento. As filas ficam no CRM e usam o provedor ativo quando chegar a hora de enviar.
                 </Text>
                 <Switch
                   checked={transferPending}
                   disabled={changingProvider}
                   onChange={(event) => setTransferPending(event.target.checked)}
-                  label="Na contingência, autorizar a continuidade dos trabalhos pendentes. Os envios sem confirmação ficam retidos para revisão."
+                  label="Se houver envios anteriores sem confirmação, permitir a troca e mantê-los retidos para revisão."
                 />
               </div>
             )}

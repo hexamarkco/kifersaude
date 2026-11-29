@@ -141,7 +141,7 @@ async function buildAdminState(supabaseAdmin: ReturnType<typeof createAdminClien
           checkedAt: zapi?.checked_at ?? null, phone: zapi?.phone ?? null, connected: zapi?.connected ?? null,
           error: zapi?.error ?? null, lastWebhookAt: zapi?.last_webhook_at ?? null, lastInboundAt: zapi?.last_inbound_at ?? null,
           webhookUrl: buildWebhookUrl(supabaseUrl) + '&provider=zapi' },
-        uazapi: { capabilities: whatsappCapabilities.zapi, configured: uazapiConfigured, webhookConfigured: (Deno.env.get('UAZAPI_WEBHOOK_SECRET')?.trim().length ?? 0) >= 32,
+        uazapi: { capabilities: whatsappCapabilities.uazapi, configured: uazapiConfigured, webhookConfigured: (Deno.env.get('UAZAPI_WEBHOOK_SECRET')?.trim().length ?? 0) >= 32,
           checkedAt: uazapi?.checked_at ?? null, phone: uazapi?.phone ?? null, connected: uazapi?.connected ?? null,
           error: uazapi?.error ?? null, lastWebhookAt: uazapi?.last_webhook_at ?? null, lastInboundAt: uazapi?.last_inbound_at ?? null,
           webhookUrl: buildWebhookUrl(supabaseUrl) + '&provider=uazapi',

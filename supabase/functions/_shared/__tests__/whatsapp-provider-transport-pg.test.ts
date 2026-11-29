@@ -7,12 +7,13 @@ const migration = (name: string) => readFileSync('supabase/migrations/' + name, 
 const baseline = migration('20261103122551_whatsapp_provider_dispatch.sql');
 const additions = migration('20261128160000_add_uazapi_transport.sql');
 const aliases = migration('20261128161000_reconcile_whatsapp_message_aliases.sql');
+const queueIndependentSwitch = migration('20261129015533_allow_whatsapp_provider_switch_with_crm_queues.sql');
 const operator = '11111111-1111-1111-1111-111111111111';
 const channel = '22222222-2222-2222-2222-222222222222';
 const instance = 'uazapi-fixture';
 const phone = '5511888888888';
 
-test('preserva a seleção original, bloqueia corrida de troca e pausa reservas durante recuperação', async () => {
+test('mantém filas do CRM ao trocar de provedor e protege tentativas em andamento ou sem confirmação', async () => {
   const db = new PGlite();
   try {
     await db.exec([
@@ -24,7 +25,7 @@ test('preserva a seleção original, bloqueia corrida de troca e pausa reservas 
       ...['comm_whatsapp_campaigns', 'comm_whatsapp_campaign_step_dispatches', 'comm_whatsapp_scheduled_sequences',
         'comm_whatsapp_scheduled_sequence_steps', 'ai_autonomous_reply_jobs', 'auto_contact_flow_jobs']
         .map((table) => 'create table ' + table + ' (status text);'),
-      baseline, additions,
+      baseline, additions, queueIndependentSwitch,
     ].join('\n'));
 
     const readState = () => db.query('select provider, revision from whatsapp_transport_state').then((r) => r.rows[0]);
@@ -35,24 +36,52 @@ test('preserva a seleção original, bloqueia corrida de troca e pausa reservas 
         .then((result) => result.rows[0]?.result.state);
 
     expect(await readState()).toEqual({ provider: 'whapi', revision: 0 });
-    expect(await reserve(0, 'whapi', 'send-in-progress')).toBe('started');
-    await expect(transition('uazapi', 0, instance, true)).rejects.toThrow('em andamento');
-    await db.exec("update whatsapp_transport_attempts set uncertain = true where operation_key = 'send-in-progress'");
-    await db.exec("insert into comm_whatsapp_scheduled_messages values ('scheduled', null)");
-    await expect(transition('uazapi', 0, instance, false)).rejects.toThrow('pendentes');
+    const queuedStatuses = {
+      comm_whatsapp_campaigns: ['paused', 'queued', 'running', 'scheduled'],
+      comm_whatsapp_scheduled_sequences: ['paused', 'running', 'scheduled'],
+      comm_whatsapp_scheduled_sequence_steps: ['pending'],
+      ai_autonomous_reply_jobs: ['pending'],
+      auto_contact_flow_jobs: ['pending', 'scheduled'],
+    };
+    for (const [table, statuses] of Object.entries(queuedStatuses)) {
+      for (const status of statuses) await db.query('insert into ' + table + ' values ($1)', [status]);
+    }
+    await db.exec("insert into comm_whatsapp_scheduled_messages values ('scheduled', null), ('failed', now())");
     await db.query("insert into whatsapp_transport_diagnostics(provider, instance_id) values ('uazapi', $1)", [instance]);
-    await transition('uazapi', 0, instance, true);
+    await db.exec("insert into comm_whatsapp_campaign_step_dispatches values ('sending')");
+    await expect(transition('uazapi', 0, instance, false)).rejects.toThrow('em andamento');
+    await db.exec("update comm_whatsapp_campaign_step_dispatches set status = 'uncertain'");
+    await expect(transition('uazapi', 0, instance, false)).rejects.toThrow('envios anteriores sem confirmação');
+    await db.exec("update comm_whatsapp_campaign_step_dispatches set status = 'sent'");
+    await transition('uazapi', 0, instance, false);
     expect(await readState()).toEqual({ provider: 'uazapi', revision: 1 });
-    expect(await reserve(0, 'whapi', 'other')).toBe('changed');
-    expect(await reserve(1, 'uazapi', 'send-in-progress')).toBe('uncertain');
-    expect((await db.query('select status from comm_whatsapp_scheduled_messages')).rows).toEqual([{ status: 'scheduled' }]);
+    expect(await reserve(0, 'whapi', 'scheduled:fixture')).toBe('changed');
+    expect(await reserve(1, 'uazapi', 'scheduled:fixture')).toBe('started');
 
-    await db.exec('select whatsapp_transport_note_uazapi_outage(1, now())');
-    expect(await reserve(1, 'uazapi', 'recover-first')).toBe('recovering');
+    await expect(transition('whapi', 1, null, true)).rejects.toThrow('em andamento');
+    await db.exec("update whatsapp_transport_attempts set uncertain = true where operation_key = 'scheduled:fixture'");
+    await expect(transition('whapi', 1, null, false)).rejects.toThrow('envios anteriores sem confirmação');
+    await db.query("insert into comm_whatsapp_send_requests values ($1, 'legacy', 'sending', now() - interval '10 minutes')", [channel]);
+    await transition('whapi', 1, null, true);
+    expect(await reserve(2, 'whapi', 'scheduled:fixture')).toBe('uncertain');
+    expect(await reserve(2, 'whapi', 'inbox:' + channel + ':legacy')).toBe('uncertain');
+    for (const [table, statuses] of Object.entries(queuedStatuses)) {
+      expect((await db.query('select status from ' + table + ' order by status')).rows)
+        .toEqual(statuses.map((status) => ({ status })));
+    }
+    expect((await db.query('select status, next_retry_at is not null as retry from comm_whatsapp_scheduled_messages order by status')).rows)
+      .toEqual([{ status: 'failed', retry: true }, { status: 'scheduled', retry: false }]);
+    expect((await db.query('select transfer_pending from whatsapp_transport_switches order by revision')).rows)
+      .toEqual([{ transfer_pending: false }, { transfer_pending: true }]);
+
+    await transition('uazapi', 2, instance, true);
+    await db.exec('select whatsapp_transport_note_uazapi_outage(3, now())');
+    expect(await reserve(3, 'uazapi', 'recover-first')).toBe('recovering');
     await db.exec("update whatsapp_transport_diagnostics set recovery_status = 'available_history_imported' where provider='uazapi'");
-    expect(await reserve(1, 'uazapi', 'recover-first')).toBe('started');
+    expect(await reserve(3, 'uazapi', 'recover-first')).toBe('started');
     await db.exec('set role authenticated');
-    await expect(db.exec('select whatsapp_transport_note_uazapi_outage(1, now())')).rejects.toThrow('permission denied');
+    await expect(transition('whapi', 3, null, true)).rejects.toThrow('permission denied');
+    await expect(db.exec('select whatsapp_transport_note_uazapi_outage(3, now())')).rejects.toThrow('permission denied');
   } finally {
     await db.close();
   }

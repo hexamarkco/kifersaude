@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => {
     sendText: createMock(),
     sendMedia: createMock(),
     sendRemote: createMock(),
+    downloadDrawerMedia: createMock(),
     rememberLocalPreview: createMock(),
     toastInfo: createMock(),
     toastWarning: createMock(),
@@ -42,6 +43,7 @@ vi.mock('../../data', () => ({
       this.name = 'CommWhatsAppMediaSendTimeoutError';
     }
   },
+  downloadDrawerMedia: mocks.downloadDrawerMedia,
   whatsappMessagesRepository: { sendText: mocks.sendText },
   whatsappMediaRepository: {
     send: mocks.sendMedia,

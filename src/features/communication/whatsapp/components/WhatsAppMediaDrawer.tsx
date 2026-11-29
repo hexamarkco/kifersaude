@@ -200,7 +200,7 @@ const MEDIA_SHORTCUTS: Record<'gif' | 'sticker', MediaShortcut[]> = {
     { id: 'parabens', label: 'Parabéns', term: 'happy birthday', icon: PartyPopper },
     { id: 'cafe', label: 'Café', term: 'coffee', icon: Coffee },
     { id: 'reacao', label: 'Reação', term: 'reaction', icon: Sparkles },
-    { id: 'em-alta', label: 'Em alta', term: 'trending', icon: Flame },
+    { id: 'em-alta', label: 'Em alta', term: '', icon: Flame },
   ],
   sticker: [
     { id: 'coracao', label: 'Coração', term: 'heart', icon: Heart },
@@ -402,7 +402,10 @@ export default function WhatsAppMediaDrawer({
         onChange={(nextMode) => {
           setMode(nextMode);
           setSearchQuery('');
-          setActiveShortcutId('');
+          setActiveShortcutId(nextMode === 'gif' ? 'em-alta' : '');
+          setMediaItems([]);
+          setMediaError(null);
+          setMediaLoading(nextMode !== 'emoji');
           setSendError(null);
           scrollRef.current?.scrollTo({ top: 0 });
         }}
@@ -439,7 +442,7 @@ export default function WhatsAppMediaDrawer({
                 title={tab.label}
                 onClick={() => handleScrollToCategory(tab.id)}
               >
-                <Icon className="" />
+                <Icon className="kds-control-icon" aria-hidden="true" />
               </IconButton>
             );
           })}
@@ -458,7 +461,7 @@ export default function WhatsAppMediaDrawer({
                 aria-pressed={isActive}
                 onClick={() => { setSearchQuery(''); setActiveShortcutId(shortcut.id); scrollRef.current?.scrollTo({ top: 0 }); }}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="kds-control-icon" aria-hidden="true" />
                 <span>{shortcut.label}</span>
               </ActionSurface>
             );
@@ -578,10 +581,7 @@ export default function WhatsAppMediaDrawer({
                 className={mode === 'gif' ? 'comm-media-picker-gif-card' : 'comm-media-picker-sticker-card'}
               >
                 {mode === 'gif' ? (
-                  <>
-                    <Image src={item.previewUrl} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
- 
-                  </>
+                  <Image src={item.previewUrl} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
                 ) : (
                   <Image src={item.previewUrl} alt={item.title} className="h-full w-full object-contain p-2" loading="lazy" />
                 )}

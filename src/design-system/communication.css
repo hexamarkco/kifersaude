@@ -2276,7 +2276,7 @@ label.whatsapp-inbox-filter-option:is(:hover, :focus-within) { background: var(-
   flex: 1 1 auto; min-height: 0; height: 20rem; overflow-y: auto;
   overscroll-behavior: contain; padding: var(--space-3);
 }
-.comm-media-emoji-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.25rem, 1fr)); gap: var(--space-1); }
+.comm-media-emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.25rem, 1fr)); gap: var(--space-1); }
 .painel-theme.kifer-ds .comm-media-picker-redesign .comm-emoji-picker-item {
   font-size: 1.25rem; width: 100%; min-width: 0; border-radius: var(--radius-control); background: transparent;
 }

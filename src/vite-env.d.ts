@@ -9,6 +9,7 @@ interface ImportMetaEnv extends Readonly<Record<string, string>> {
   readonly VITE_VERCEL_ENV?: string;
   readonly VITE_GOOGLE_SITE_VERIFICATION?: string;
   readonly VITE_BING_SITE_VERIFICATION?: string;
+  readonly VITE_GIPHY_API_KEY?: string;
 }
 
 interface ImportMeta {

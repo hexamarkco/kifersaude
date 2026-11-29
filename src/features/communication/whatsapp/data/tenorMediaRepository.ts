@@ -21,7 +21,7 @@ const mediaUrl = (value: unknown): string | null => {
       /^(?:media\d*|i)\.giphy\.com$/.test(url.hostname) ? value : null;
   } catch { return null; }
 };
-const firstUrl = (...values: unknown[]) => values.map(mediaUrl).find(Boolean) ?? null;
+const firstUrl = (...values: unknown[]) => values.map(mediaUrl).find((value): value is string => value !== null) ?? null;
 
 export function mapGiphyItem(raw: GiphyResult, mode: TenorMediaMode): TenorMediaItem | null {
   const images = raw?.images;
@@ -47,7 +47,8 @@ export const tenorMediaRepository = {
     const term = query.trim();
     const url = new URL(`https://api.giphy.com/v1/${mode === 'gif' ? 'gifs' : 'stickers'}/${term ? 'search' : 'trending'}`);
     url.search = new URLSearchParams({ api_key: key, limit: '24', rating: 'g', lang: 'pt', ...(term ? { q: term } : {}) }).toString();
-    const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const deadline = AbortSignal.timeout(15000);
+    const response = await fetch(url, { signal: signal ? AbortSignal.any([signal, deadline]) : deadline, credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (response.status === 429) throw new Error('Limite de buscas atingido. Tente novamente mais tarde.');
     if (response.status === 401 || response.status === 403) throw new Error('A biblioteca precisa de uma chave de acesso válida.');
     if (!response.ok) throw new Error('Não foi possível carregar a biblioteca agora.');

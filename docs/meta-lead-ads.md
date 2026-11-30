@@ -205,7 +205,12 @@ terminar em perda sem gerar sinal. Entrar em Convertido registra
 conversão comercial. A fila de conversão espera um vínculo contratual inequívoco.
 Um contrato direto ou de um membro ativo da mesma oportunidade precisa ter sido
 criado depois da atribuição. Falta ou ambiguidade de contrato aparece no painel.
-Perdido preserva eventual qualificação anterior. A correção administrativa
+Perdido e Reativação contam como desqualificados no estágio atual. Um lead que
+já recebeu cotação continua no histórico dos qualificados. Esses estágios são
+usados no relatório interno. A Meta orienta remover resultados negativos do
+funil de otimização. [Configuração do funil da Meta](https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/5-configure-your-sales-funnel)
+
+A correção administrativa
 registra motivo, ator e horário e suprime novas tentativas do sinal corrigido.
 Quando a API já confirmou o recebimento, a correção deixa o envio registrado
 para conferência no Gerenciador de Eventos.

@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { authorizeDashboardUser } from '../_shared/dashboard-auth.ts';
+import { loadQueuedUazapiMedia } from './uazapi-on-demand.ts';
 import { cacheCommWhatsAppMedia, COMM_WHATSAPP_MODULE, ensureCommWhatsAppSettings, ProviderMediaNotArchivedError } from '../_shared/comm-whatsapp.ts';
 
 declare const Deno: {
@@ -36,6 +37,14 @@ const buildContentDisposition = (fileName: string) => {
     || 'media';
   return `inline; filename="${fallbackName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 };
+
+function mediaResponse(media: { blob: Blob; mimeType: string; fileName: string; cached: boolean }) {
+  const headers = new Headers(corsHeaders);
+  headers.set('Content-Type', media.mimeType);
+  headers.set('Content-Disposition', buildContentDisposition(media.fileName));
+  headers.set('Cache-Control', media.cached ? 'private, max-age=86400' : 'private, max-age=3600');
+  return new Response(media.blob, { headers });
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
@@ -86,12 +95,13 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { data: messageRows } = await supabaseAdmin
+    const { data: messageRows, error: messageError } = await supabaseAdmin
       .from('comm_whatsapp_messages')
-      .select('media_url, media_mime_type, media_file_name, created_at')
+      .select('media_url, media_mime_type, media_file_name, created_at, channel_id')
       .eq('media_id', mediaId)
       .limit(1);
-    const message = Array.isArray(messageRows) ? messageRows[0] : null;
+    if (messageError) throw new Error('Não foi possível consultar o anexo no Inbox.');
+    const message = messageRows?.[0];
 
     const loadMedia = () => cacheCommWhatsAppMedia(supabaseAdmin, {
       token: settings.token,
@@ -112,6 +122,13 @@ Deno.serve(async (req: Request) => {
     } catch (error) {
       if (!(error instanceof ProviderMediaNotArchivedError) || !message) throw error;
       const provider = mediaId.startsWith('uazapi-') ? 'uazapi' : 'zapi';
+      const directMedia = provider === 'uazapi'
+        ? await loadQueuedUazapiMedia(supabaseAdmin, mediaId, message.channel_id)
+        : null;
+      if (directMedia) {
+        return mediaResponse({ ...directMedia, fileName: message.media_file_name?.trim() || mediaId, cached: false });
+      }
+
       const { data: job, error: jobError } = await supabaseAdmin
         .from('comm_whatsapp_enrichment_jobs')
         .select('status')
@@ -133,15 +150,7 @@ Deno.serve(async (req: Request) => {
       media = await loadMedia();
     }
 
-    const headers = new Headers(corsHeaders);
-    headers.set('Content-Type', media.mimeType);
-    headers.set('Content-Disposition', buildContentDisposition(media.fileName));
-    headers.set('Cache-Control', media.cached ? 'private, max-age=86400' : 'private, max-age=3600');
-
-    return new Response(media.blob, {
-      status: 200,
-      headers,
-    });
+    return mediaResponse(media);
   } catch (error) {
     console.error('[comm-whatsapp-media] erro inesperado', error);
     return new Response(

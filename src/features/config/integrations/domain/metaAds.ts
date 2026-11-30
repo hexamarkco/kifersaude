@@ -45,6 +45,27 @@ export type MetaSnapshot = {
 export type MetaConnectionState = Pick<MetaSnapshot, 'serverConfigured' | 'failed' | 'lastImportedAt'> & {
   settings: Pick<MetaSnapshot['settings'], 'enabled'>;
 };
+export type MetaFunnelFilters = { from: string; to: string; campaign?: string; adset?: string; ad?: string };
+export type MetaFunnelEventKind = 'qualified_lead' | 'contract_completed';
+export type MetaFunnelReport = {
+  received: number; paidReceived: number; crmLeads: number;
+  qualified: number; qualifiedWithDate: number; converted: number; disqualified: number; awaiting: number;
+  reconciliationPending: number;
+  eventsGenerated: number; eventsReleased: number; eventsHeld: number; eventsPending: number;
+  eventsDispatched: number; eventsAccepted: number; eventsFailed: number; lastAcceptedAt: string | null;
+  capiBlockReason: string | null; insightsIssue: string | null;
+  insights: { spend: number; leads: number; currency: string } | null;
+  options: Pick<MetaAttribution, 'campaign_id' | 'campaign_name' | 'adset_id' | 'adset_name' | 'ad_id' | 'ad_name'>[];
+  rows: {
+    id: string; lead_name: string; ad_name: string | null; commercial_status: string;
+    qualified_at: string | null; converted_at: string | null; reconciliation_issue: string | null;
+    qualification_corrected_at: string | null; conversion_corrected_at: string | null;
+    events: {
+      eventId: string; kind: MetaFunnelEventKind; status: string; released: boolean;
+      occurredAt: string; dispatchedAt: string | null; acceptedAt: string | null; error: string | null;
+    }[];
+  }[];
+};
 export function metaConnectionLabel(snapshot: MetaConnectionState): string {
   if (!snapshot.serverConfigured) return 'Configuração do servidor pendente';
   if (!snapshot.settings.enabled) return 'Recebimento pausado';

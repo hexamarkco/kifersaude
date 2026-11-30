@@ -1,4 +1,5 @@
 import { isRecord, metaId, MetaError } from '../_shared/meta-ads/domain.ts';
+import type { InsightsPeriod } from '../_shared/meta-ads/graph.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -11,6 +12,8 @@ type AdminDependencies = {
   authorize: (req: Request) => Promise<{ actor: string } | { status: number }>;
   snapshot: (actor: string, search: string) => Promise<unknown>;
   rpc: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+  funnelReport?: (actor: string, period: InsightsPeriod) => Promise<unknown>;
+  pauseCapi?: (actor: string, paused: boolean) => Promise<unknown>;
 };
 export function createAdminHandler(deps: AdminDependencies) {
   return async (req: Request): Promise<Response> => {
@@ -37,6 +40,27 @@ export function createAdminHandler(deps: AdminDependencies) {
       }
       if (body.action === 'history' && typeof body.before === 'string' && /^\d{1,18}$/.test(body.before)) {
         return json(await deps.rpc('meta_ads_history',{ p_actor: auth.actor,p_before: body.before }));
+      }
+      if (body.action === 'funnelReport' && deps.funnelReport &&
+        typeof body.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.from) &&
+        typeof body.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.to) &&
+        [body.campaign,body.adset,body.ad].every((value) => value === undefined || metaId(value))) {
+        return json(await deps.funnelReport(auth.actor, {
+          from: body.from, to: body.to, campaign: metaId(body.campaign) ?? undefined,
+          adset: metaId(body.adset) ?? undefined, ad: metaId(body.ad) ?? undefined,
+        }));
+      }
+      if (body.action === 'pauseCapi' && deps.pauseCapi && typeof body.paused === 'boolean') {
+        return await deps.pauseCapi(auth.actor,body.paused) === true ? json({ changed: true })
+          : json({ error: 'A autorização está indisponível ou já se encontra nesse estado.' }, 409);
+      }
+      if (body.action === 'correctFunnel' && uuid(body.attributionId) &&
+        (body.kind === 'qualified_lead' || body.kind === 'contract_completed') &&
+        typeof body.reason === 'string' && body.reason.trim().length > 0 && body.reason.length <= 300) {
+        const changed = await deps.rpc('meta_funnel_correct', {
+          p_actor: auth.actor,p_attribution: body.attributionId,p_kind: body.kind,p_reason: body.reason,
+        });
+        return changed === true ? json({ changed: true }) : json({ error: 'O marco já foi corrigido ou ainda não está registrado.' }, 409);
       }
       if (body.action === 'requeue' && metaId(body.leadgenId)) {
         const changed = await deps.rpc('meta_ads_requeue', { p_actor: auth.actor,p_id: body.leadgenId });
@@ -80,6 +104,7 @@ export function createAdminHandler(deps: AdminDependencies) {
           INVALID_FORM_MAPPING: 'Confira o ID do formulário e a chave comercial.',
           FORBIDDEN: 'Acesso exclusivo de administradores.',
           INVALID_REVIEW: 'Confira a modalidade, a quantidade de pessoas e os critérios da avaliação.',
+          INVALID_REPORT_PERIOD: 'Selecione um período válido de até 366 dias.',
           OPPORTUNITY_MISMATCH: 'Esta negociação não está mais vinculada ao contato. Atualize os dados.',
           CONTRACT_MISMATCH: 'Selecione um contrato deste contato ou de uma pessoa vinculada à negociação escolhida.',
           CONTRACT_ALREADY_ATTRIBUTED: 'Este contrato já foi atribuído a outra entrada da Meta. Confira a origem da venda.',

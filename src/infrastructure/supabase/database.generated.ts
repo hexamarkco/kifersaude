@@ -1110,6 +1110,24 @@ export type Database = {
           },
         ]
       }
+      auto_contact_reactivation_throttle: {
+        Row: {
+          next_send_at: string
+          singleton: boolean
+          updated_at: string
+        }
+        Insert: {
+          next_send_at?: string
+          singleton?: boolean
+          updated_at?: string
+        }
+        Update: {
+          next_send_at?: string
+          singleton?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       automation_run_log: {
         Row: {
           details: Json
@@ -1799,6 +1817,63 @@ export type Database = {
           },
         ]
       }
+      comm_whatsapp_campaign_global_message_reservations: {
+        Row: {
+          campaign_id: string
+          message_count: number
+          reservation_key: string
+          reserved_at: string
+          target_id: string
+        }
+        Insert: {
+          campaign_id: string
+          message_count: number
+          reservation_key: string
+          reserved_at?: string
+          target_id: string
+        }
+        Update: {
+          campaign_id?: string
+          message_count?: number
+          reservation_key?: string
+          reserved_at?: string
+          target_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comm_whatsapp_campaign_global_message_reservat_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "comm_whatsapp_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comm_whatsapp_campaign_global_message_reservatio_target_id_fkey"
+            columns: ["target_id"]
+            isOneToOne: false
+            referencedRelation: "comm_whatsapp_campaign_targets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      comm_whatsapp_campaign_global_settings: {
+        Row: {
+          channel_key: string
+          daily_message_limit: number
+          updated_at: string
+        }
+        Insert: {
+          channel_key: string
+          daily_message_limit: number
+          updated_at?: string
+        }
+        Update: {
+          channel_key?: string
+          daily_message_limit?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       comm_whatsapp_campaign_step_dispatches: {
         Row: {
           attempts: number
@@ -2059,6 +2134,7 @@ export type Database = {
       }
       comm_whatsapp_campaign_templates: {
         Row: {
+          archived_at: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -2067,6 +2143,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          archived_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -2075,6 +2152,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          archived_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -6076,6 +6154,59 @@ export type Database = {
           },
         ]
       }
+      mcp_whatsapp_campaign_test_requests: {
+        Row: {
+          actor_id: string
+          campaign_id: string
+          client_request_id: string
+          created_at: string
+          finished_at: string | null
+          id: string
+          phone_digest: string
+          request_digest: string
+          response_code: string | null
+          status: string
+          step_index: number
+          variant_label: string
+        }
+        Insert: {
+          actor_id: string
+          campaign_id: string
+          client_request_id: string
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          phone_digest: string
+          request_digest: string
+          response_code?: string | null
+          status?: string
+          step_index: number
+          variant_label: string
+        }
+        Update: {
+          actor_id?: string
+          campaign_id?: string
+          client_request_id?: string
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          phone_digest?: string
+          request_digest?: string
+          response_code?: string | null
+          status?: string
+          step_index?: number
+          variant_label?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mcp_whatsapp_campaign_test_requests_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "comm_whatsapp_campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mcp_whatsapp_identity_resolution_requests: {
         Row: {
           actor_id: string
@@ -6103,60 +6234,158 @@ export type Database = {
         }
         Relationships: []
       }
-      meta_commercial_reviews: {
+      meta_capi_authorizations: {
+        Row: {
+          ad_account_id: string
+          approved_at: string
+          approved_by: string
+          contract_event: string
+          dataset_id: string
+          earliest_event_at: string
+          expires_at: string
+          paused_at: string | null
+          paused_by: string | null
+          qualified_event: string
+          reference: string
+          revoked_at: string | null
+        }
+        Insert: {
+          ad_account_id: string
+          approved_at?: string
+          approved_by: string
+          contract_event: string
+          dataset_id: string
+          earliest_event_at?: string
+          expires_at: string
+          paused_at?: string | null
+          paused_by?: string | null
+          qualified_event: string
+          reference: string
+          revoked_at?: string | null
+        }
+        Update: {
+          ad_account_id?: string
+          approved_at?: string
+          approved_by?: string
+          contract_event?: string
+          dataset_id?: string
+          earliest_event_at?: string
+          expires_at?: string
+          paused_at?: string | null
+          paused_by?: string | null
+          qualified_event?: string
+          reference?: string
+          revoked_at?: string | null
+        }
+        Relationships: []
+      }
+      meta_capi_pause_audit: {
         Row: {
           actor_id: string
+          changed_at: string
+          id: number
+          paused: boolean
+          reference: string
+        }
+        Insert: {
+          actor_id: string
+          changed_at?: string
+          id?: never
+          paused: boolean
+          reference: string
+        }
+        Update: {
+          actor_id?: string
+          changed_at?: string
+          id?: never
+          paused?: boolean
+          reference?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_capi_pause_audit_reference_fkey"
+            columns: ["reference"]
+            isOneToOne: false
+            referencedRelation: "meta_capi_authorizations"
+            referencedColumns: ["reference"]
+          },
+        ]
+      }
+      meta_commercial_reviews: {
+        Row: {
+          actor_id: string | null
           attribution_id: string
           contract_completed: boolean
           contract_id: string | null
           contracting_modality: string | null
+          corrected_at: string | null
+          corrected_by: string | null
+          correction_reason: string | null
           criteria_version: string
           eligibility_confirmed: boolean | null
-          eligible_business: boolean
+          eligible_business: boolean | null
+          evidence_source: string | null
+          funnel_kind: string | null
+          history_id: string | null
           id: string
-          interest_confirmed: boolean
-          lives: number
+          interest_confirmed: boolean | null
+          lives: number | null
           opportunity_id: string | null
           qualified: boolean
-          region_served: boolean
+          region_served: boolean | null
           reviewed_at: string
           sale_closed: boolean
+          stage_id: string | null
         }
         Insert: {
-          actor_id: string
+          actor_id?: string | null
           attribution_id: string
           contract_completed?: boolean
           contract_id?: string | null
           contracting_modality?: string | null
+          corrected_at?: string | null
+          corrected_by?: string | null
+          correction_reason?: string | null
           criteria_version?: string
           eligibility_confirmed?: boolean | null
-          eligible_business: boolean
+          eligible_business?: boolean | null
+          evidence_source?: string | null
+          funnel_kind?: string | null
+          history_id?: string | null
           id?: string
-          interest_confirmed: boolean
-          lives: number
+          interest_confirmed?: boolean | null
+          lives?: number | null
           opportunity_id?: string | null
           qualified: boolean
-          region_served: boolean
+          region_served?: boolean | null
           reviewed_at?: string
           sale_closed?: boolean
+          stage_id?: string | null
         }
         Update: {
-          actor_id?: string
+          actor_id?: string | null
           attribution_id?: string
           contract_completed?: boolean
           contract_id?: string | null
           contracting_modality?: string | null
+          corrected_at?: string | null
+          corrected_by?: string | null
+          correction_reason?: string | null
           criteria_version?: string
           eligibility_confirmed?: boolean | null
-          eligible_business?: boolean
+          eligible_business?: boolean | null
+          evidence_source?: string | null
+          funnel_kind?: string | null
+          history_id?: string | null
           id?: string
-          interest_confirmed?: boolean
-          lives?: number
+          interest_confirmed?: boolean | null
+          lives?: number | null
           opportunity_id?: string | null
           qualified?: boolean
-          region_served?: boolean
+          region_served?: boolean | null
           reviewed_at?: string
           sale_closed?: boolean
+          stage_id?: string | null
         }
         Relationships: [
           {
@@ -6188,6 +6417,7 @@ export type Database = {
           attempts: number
           attribution_id: string
           dataset_id: string | null
+          dispatched_at: string | null
           event_id: string
           event_name: string | null
           kind: string
@@ -6206,6 +6436,7 @@ export type Database = {
           attempts?: number
           attribution_id: string
           dataset_id?: string | null
+          dispatched_at?: string | null
           event_id?: string
           event_name?: string | null
           kind: string
@@ -6224,6 +6455,7 @@ export type Database = {
           attempts?: number
           attribution_id?: string
           dataset_id?: string | null
+          dispatched_at?: string | null
           event_id?: string
           event_name?: string | null
           kind?: string
@@ -6253,6 +6485,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      meta_funnel_stages: {
+        Row: {
+          milestone: string
+          rule_version: string
+          stage_id: string
+        }
+        Insert: {
+          milestone: string
+          rule_version?: string
+          stage_id: string
+        }
+        Update: {
+          milestone?: string
+          rule_version?: string
+          stage_id?: string
+        }
+        Relationships: []
       }
       meta_integration_attempts: {
         Row: {
@@ -7359,6 +7609,7 @@ export type Database = {
         Row: {
           finished_at: string | null
           id: string
+          instance_id: string | null
           operation_key: string | null
           provider: string
           result: Json | null
@@ -7368,6 +7619,7 @@ export type Database = {
         Insert: {
           finished_at?: string | null
           id?: string
+          instance_id?: string | null
           operation_key?: string | null
           provider: string
           result?: Json | null
@@ -7377,6 +7629,7 @@ export type Database = {
         Update: {
           finished_at?: string | null
           id?: string
+          instance_id?: string | null
           operation_key?: string | null
           provider?: string
           result?: Json | null
@@ -7392,9 +7645,20 @@ export type Database = {
           error: string | null
           instance_id: string | null
           last_inbound_at: string | null
+          last_recovery_at: string | null
           last_webhook_at: string | null
+          outage_started_at: string | null
           phone: string | null
           provider: string
+          recovered_connection_at: string | null
+          recovery_failures: number
+          recovery_lease_id: string | null
+          recovery_lease_until: string | null
+          recovery_offset: number
+          recovery_retry_at: string | null
+          recovery_revision: number | null
+          recovery_status: string | null
+          webhook_verified: boolean | null
         }
         Insert: {
           checked_at?: string | null
@@ -7402,9 +7666,20 @@ export type Database = {
           error?: string | null
           instance_id?: string | null
           last_inbound_at?: string | null
+          last_recovery_at?: string | null
           last_webhook_at?: string | null
+          outage_started_at?: string | null
           phone?: string | null
           provider: string
+          recovered_connection_at?: string | null
+          recovery_failures?: number
+          recovery_lease_id?: string | null
+          recovery_lease_until?: string | null
+          recovery_offset?: number
+          recovery_retry_at?: string | null
+          recovery_revision?: number | null
+          recovery_status?: string | null
+          webhook_verified?: boolean | null
         }
         Update: {
           checked_at?: string | null
@@ -7412,9 +7687,20 @@ export type Database = {
           error?: string | null
           instance_id?: string | null
           last_inbound_at?: string | null
+          last_recovery_at?: string | null
           last_webhook_at?: string | null
+          outage_started_at?: string | null
           phone?: string | null
           provider?: string
+          recovered_connection_at?: string | null
+          recovery_failures?: number
+          recovery_lease_id?: string | null
+          recovery_lease_until?: string | null
+          recovery_offset?: number
+          recovery_retry_at?: string | null
+          recovery_revision?: number | null
+          recovery_status?: string | null
+          webhook_verified?: boolean | null
         }
         Relationships: []
       }
@@ -7446,6 +7732,32 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "whatsapp_transport_identity_review_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "comm_whatsapp_channels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_transport_message_aliases: {
+        Row: {
+          alias_id: string
+          canonical_external_id: string
+          channel_id: string
+        }
+        Insert: {
+          alias_id: string
+          canonical_external_id: string
+          channel_id: string
+        }
+        Update: {
+          alias_id?: string
+          canonical_external_id?: string
+          channel_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_transport_message_aliases_channel_id_fkey"
             columns: ["channel_id"]
             isOneToOne: false
             referencedRelation: "comm_whatsapp_channels"
@@ -7625,28 +7937,6 @@ export type Database = {
       }
     }
     Functions: {
-      get_comm_whatsapp_campaign_global_contact_status: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          daily_contact_limit: number
-          started_contacts_24h: number
-          remaining_contacts: number
-          next_available_at: string | null
-        }[]
-      }
-      get_comm_whatsapp_campaign_global_status: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          daily_message_limit: number
-          reserved_messages_24h: number
-          remaining_messages: number
-          next_available_at: string | null
-        }[]
-      }
-      set_comm_whatsapp_campaign_global_limit: {
-        Args: { p_limit: number }
-        Returns: undefined
-      }
       _assert_contact_permission_admin: {
         Args: { p_actor_user_id: string }
         Returns: undefined
@@ -8259,6 +8549,10 @@ export type Database = {
           p_message_index: number
         }
         Returns: boolean
+      }
+      claim_auto_contact_reactivation_slot: {
+        Args: { p_interval_seconds?: number }
+        Returns: Json
       }
       claim_comm_whatsapp_campaign_targets: {
         Args: {
@@ -9212,6 +9506,45 @@ export type Database = {
               unread_count: number
             }[]
           }
+      comm_whatsapp_persist_message_existing: {
+        Args: {
+          p_channel_id: string
+          p_created_by: string
+          p_delivery_status: string
+          p_direction: string
+          p_display_name: string
+          p_error_message: string
+          p_external_chat_id: string
+          p_external_message_id: string
+          p_increment_unread: boolean
+          p_last_message_at: string
+          p_last_message_direction: string
+          p_last_message_text: string
+          p_media_caption?: string
+          p_media_duration_seconds?: number
+          p_media_file_name?: string
+          p_media_id?: string
+          p_media_mime_type?: string
+          p_media_size_bytes?: number
+          p_media_url?: string
+          p_message_type: string
+          p_metadata?: Json
+          p_phone_number: string
+          p_push_name: string
+          p_sender_name: string
+          p_sender_phone: string
+          p_source: string
+          p_status_updated_at: string
+          p_text_content: string
+        }
+        Returns: {
+          chat_id: string
+          inserted: boolean
+          message_id: string
+          summary_updated: boolean
+          unread_count: number
+        }[]
+      }
       comm_whatsapp_persist_message_internal: {
         Args: {
           p_channel_id: string
@@ -9880,6 +10213,24 @@ export type Database = {
           total_count: number
         }[]
       }
+      get_comm_whatsapp_campaign_global_contact_status: {
+        Args: never
+        Returns: {
+          daily_contact_limit: number
+          next_available_at: string
+          remaining_contacts: number
+          started_contacts_24h: number
+        }[]
+      }
+      get_comm_whatsapp_campaign_global_status: {
+        Args: never
+        Returns: {
+          daily_message_limit: number
+          next_available_at: string
+          remaining_messages: number
+          reserved_messages_24h: number
+        }[]
+      }
       get_comm_whatsapp_campaign_marketing_readiness: {
         Args: { p_campaign_id: string }
         Returns: Json
@@ -10239,6 +10590,10 @@ export type Database = {
         }
         Returns: Json
       }
+      mcp_get_comm_whatsapp_campaign_global_status: {
+        Args: { p_actor_user_id: string }
+        Returns: Json
+      }
       mcp_get_contact_permission: {
         Args: { p_actor_user_id: string; p_channel: string; p_endpoint: string }
         Returns: Json
@@ -10288,6 +10643,17 @@ export type Database = {
         Args: { p_include_members?: boolean; p_opportunity_id: string }
         Returns: Json
       }
+      mcp_reconcile_verified_whatsapp_lid: {
+        Args: {
+          p_actor_user_id: string
+          p_client_request_id: string
+          p_expected_lid_updated_at: string
+          p_expected_phone_updated_at: string
+          p_lid_chat_id: string
+          p_phone_chat_id: string
+        }
+        Returns: Json
+      }
       mcp_remove_contract_dependent: {
         Args: {
           p_actor_user_id: string
@@ -10323,6 +10689,25 @@ export type Database = {
           p_expected_chat_updated_at: string
           p_expected_conflict_updated_at: string
           p_lead_id: string
+        }
+        Returns: Json
+      }
+      mcp_set_comm_whatsapp_campaign_global_limit: {
+        Args: {
+          p_actor_user_id: string
+          p_client_request_id: string
+          p_expected_updated_at: string
+          p_limit: number
+        }
+        Returns: Json
+      }
+      mcp_set_comm_whatsapp_campaign_priority: {
+        Args: {
+          p_actor_user_id: string
+          p_campaign_id: string
+          p_client_request_id: string
+          p_expected_updated_at: string
+          p_priority: number
         }
         Returns: Json
       }
@@ -10494,6 +10879,99 @@ export type Database = {
         Args: { p_id: string; p_lead: Json; p_lock: string }
         Returns: Json
       }
+      meta_capi_claim: {
+        Args: {
+          p_contract: string
+          p_dataset: string
+          p_qualified: string
+          p_reference: string
+        }
+        Returns: Json
+      }
+      meta_capi_gate: {
+        Args: {
+          p_contract: string
+          p_dataset: string
+          p_qualified: string
+          p_reference: string
+        }
+        Returns: string
+      }
+      meta_capi_record_dispatch: {
+        Args: { p_id: string; p_lock: string }
+        Returns: boolean
+      }
+      meta_capi_set_pause: {
+        Args: { p_actor: string; p_paused: boolean; p_reference: string }
+        Returns: boolean
+      }
+      meta_capi_validate: {
+        Args: {
+          p_contract: string
+          p_dataset: string
+          p_id: string
+          p_lock: string
+          p_qualified: string
+          p_reference: string
+        }
+        Returns: string
+      }
+      meta_funnel_attribution_issue: {
+        Args: {
+          a: Database["public"]["Tables"]["meta_lead_attributions"]["Row"]
+        }
+        Returns: string
+      }
+      meta_funnel_contracts: {
+        Args: { p_attr: string }
+        Returns: {
+          contract_id: string
+          opportunity_id: string
+        }[]
+      }
+      meta_funnel_correct: {
+        Args: {
+          p_actor: string
+          p_attribution: string
+          p_kind: string
+          p_reason: string
+        }
+        Returns: boolean
+      }
+      meta_funnel_dry_run: { Args: never; Returns: Json }
+      meta_funnel_historical: {
+        Args: { p_attr: string }
+        Returns: {
+          history_id: string
+          kind: string
+          occurred_at: string
+          stage_id: string
+        }[]
+      }
+      meta_funnel_reconcile: { Args: never; Returns: number }
+      meta_funnel_record: {
+        Args: {
+          p_actor: string
+          p_at: string
+          p_attr: string
+          p_capture_qualification?: boolean
+          p_history?: string
+          p_source: string
+          p_stage: string
+        }
+        Returns: undefined
+      }
+      meta_funnel_report: {
+        Args: {
+          p_actor: string
+          p_ad?: string
+          p_adset?: string
+          p_campaign?: string
+          p_from: string
+          p_to: string
+        }
+        Returns: Json
+      }
       normalize_comm_whatsapp_chat_id: {
         Args: { value: string }
         Returns: string
@@ -10588,6 +11066,22 @@ export type Database = {
           retry_at: string
         }[]
       }
+      reserve_comm_whatsapp_campaign_dispatch_unlimited: {
+        Args: {
+          p_campaign_id: string
+          p_lock_token: string
+          p_payload?: Json
+          p_target_id: string
+        }
+        Returns: {
+          attempts: number
+          event_id: string
+          reason: string
+          reserved_at: string
+          result: string
+          retry_at: string
+        }[]
+      }
       reserve_comm_whatsapp_campaign_stage_dispatch: {
         Args: {
           p_campaign_id: string
@@ -10606,6 +11100,35 @@ export type Database = {
       reserve_comm_whatsapp_campaign_stage_dispatch_retry: {
         Args: {
           p_campaign_id: string
+          p_lock_token: string
+          p_stage_index: number
+          p_steps: Json
+          p_target_id: string
+        }
+        Returns: {
+          reason: string
+          result: string
+          retry_at: string
+        }[]
+      }
+      reserve_comm_whatsapp_campaign_stage_dispatch_retry_unlimited: {
+        Args: {
+          p_campaign_id: string
+          p_lock_token: string
+          p_stage_index: number
+          p_steps: Json
+          p_target_id: string
+        }
+        Returns: {
+          reason: string
+          result: string
+          retry_at: string
+        }[]
+      }
+      reserve_comm_whatsapp_campaign_stage_dispatch_unlimited: {
+        Args: {
+          p_campaign_id: string
+          p_expected_message_count: number
           p_lock_token: string
           p_stage_index: number
           p_steps: Json
@@ -10700,6 +11223,10 @@ export type Database = {
           reminder_id: string
         }[]
       }
+      set_comm_whatsapp_campaign_global_limit: {
+        Args: { p_limit: number }
+        Returns: undefined
+      }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
       team_production_report: {
@@ -10786,6 +11313,18 @@ export type Database = {
           p_revision: number
         }
         Returns: Json
+      }
+      whatsapp_transport_note_uazapi_outage: {
+        Args: { p_observed_at: string; p_revision: number }
+        Returns: undefined
+      }
+      whatsapp_transport_request_uazapi_history: {
+        Args: { p_revision: number }
+        Returns: undefined
+      }
+      whatsapp_transport_resolve_message_alias: {
+        Args: { p_channel_id: string; p_external_id: string }
+        Returns: string
       }
       whatsapp_transport_switch: {
         Args: {

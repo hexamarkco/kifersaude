@@ -57,33 +57,16 @@ e provedores simulados. O backend foi atualizado antes do push do frontend.
    página, formulário, campanha/conjunto/anúncio, horários e resposta comercial.
    `paid` exige anúncio identificado e ausência de indicação orgânica; `organic` e
    `unknown` ficam separados, usam a origem de fallback e não produzem sinais CAPI.
-   Não há backfill de leads antigos por telefone, origem ou status.
-6. `meta_commercial_reviews`: avaliação explícita do administrador, com ator, hora
-   e versão dos critérios. As avaliações `pme-mei-v1` e a RPC legada preservam a regra
-   original de empresa/MEI e duas vidas. A nova `meta_ads_review_v2` registra a modalidade
-   (`individual`, `business` ou `collective_membership`) e a elegibilidade do produto.
-   Qualificado exige elegibilidade confirmada, ao menos uma pessoa, atendimento na região
-   e interesse confirmado. Mínimos e demais requisitos do produto são conferidos pelo operador;
-   não se exige MEI ou duas vidas para todas as modalidades. O campo legado `eligible_business`
-   continua significando elegibilidade empresarial; a nova confirmação usa `eligibility_confirmed`.
-   Respostas do formulário, Atendimento, Proposta Enviada e `opportunities.status=qualified`
-   não aprovam automaticamente. `sale_closed=true` registra venda fechada com contrato pendente,
-   sem preparar um evento de contratação e sem alterar o status do lead.
-7. A oportunidade selecionada precisa ter vínculo ativo com o contato. Um contrato
-   precisa pertencer ao contato ou a outro membro ativo da negociação explicitamente selecionada,
-   e ter sido criado depois da entrada Meta. Contratos de outro membro são oferecidos somente
-   após selecionar a negociação em conjunto; não se transfere a titularidade do contrato.
-   Sua existência ou status não gera venda: o administrador precisa selecionar o contrato relacionado
-   àquela entrada e atestar a conclusão. O horário do sinal é o da confirmação no CRM;
-   não se infere uma data de venda a partir de `data_inicio`. Para outro membro, o vínculo dos
-   dois contatos e a negociação ativa são revalidados antes de transmitir o evento.
-8. `meta_conversion_events`: primeira qualificação por entrada e conclusão por
-   contrato, com identidade e horário estáveis. Um contrato não gera sinais para duas
-   entradas distintas. Todos nascem **held**. Mudanças posteriores de qualificação
-   invalidam sinais ainda não enviados; antes do transporte o worker confere novamente
-   a avaliação atual e o vínculo do contrato. Uma qualificação invalidada não é
-   recriada automaticamente por outra revisão. Confirmações contratuais anteriores
-   permanecem no histórico; correções após envio exigem reconciliação administrativa.
+   O histórico de estágio só é reconciliado para atribuições registradas e elegíveis.
+6. `meta_commercial_reviews`: recebe os primeiros marcos históricos registrados
+   pelo funil. As revisões legadas permanecem disponíveis para compatibilidade.
+7. O vínculo com um contrato real permite rastrear e deduplicar o evento de
+   conversão. O estágio Convertido estabelece o marco comercial. Casos sem
+   contrato único aparecem como pendências.
+8. `meta_conversion_events`: outbox com uma qualificação por atribuição e uma
+   conversão por atribuição e contrato. Eventos começam retidos e a autorização
+   global versionada libera apenas os elegíveis. Correções administrativas
+   preservam o histórico e impedem tentativas futuras.
 
 Todas as tabelas novas têm RLS habilitado e nenhum grant para `anon` ou
 `authenticated`; não existem políticas de leitura pública. RPCs são restritas a
@@ -117,12 +100,12 @@ o código não lê arquivos/configuração privados do MCP nem depende do outro 
   com a documentação vigente antes da liberação.
 - No painel, tentar receber novamente só reabre recibos com falha. A revisão de um
   sinal devolve-o a `held`, mantendo a identidade, o horário e o destino aprovado.
-  Exige outra liberação explícita de servidor; sinais expirados ou revogados não
+  A autorização global vigente controla a retomada; sinais expirados ou revogados não
   podem ser reaproveitados. Corrigir um erro de payload não autoriza trocar dataset
   ou renomear o sinal para escapar de restrições.
 - O painel mostra contadores globais, recebimentos, última importação, falhas,
   atribuições pesquisáveis por nome/ID Meta e histórico paginado. Cada página tem até
-  50 registros. A busca permite avaliar entradas comerciais mais antigas.
+  50 registros. O painel comercial filtra os totais no servidor por período, campanha, conjunto e anúncio.
 
 ## Configuração do recebimento
 
@@ -204,51 +187,116 @@ em `META_WORKER_SECRET` na Edge Function. A migration prepara a função e o Vau
 mas a ativação do cron é separada. Pausar `settings.enabled` impede o despacho.
 Dimensionar frequência/concurrency pelo volume; o painel não dispara o worker.
 
-## Configuração pendente: CAPI
+## Autorização e operação da CAPI
 
-O SDK oficial consultado confirma `lead_id` textual, IDs de atribuição do objeto
-Lead e o envelope de eventos. [UserData oficial](https://github.com/facebook/facebook-python-business-sdk/blob/main/facebook_business/adobjects/serverside/user_data.py),
-[Lead oficial](https://github.com/facebook/facebook-python-business-sdk/blob/main/facebook_business/adobjects/lead.py),
-[Event oficial](https://github.com/facebook/facebook-python-business-sdk/blob/main/facebook_business/adobjects/serverside/event.py).
-O payload preparado usa `action_source=system_generated`, `user_data.lead_id`,
-`custom_data.event_source=crm` e `lead_event_source=Kifer CRM`. Os nomes dos dois
-eventos dependem do mapeamento explicitamente aprovado para a fonte de dados.
-Não se envia telefone/email, nem mesmo hash, dados de dependentes, documentos,
-vidas, respostas comerciais, valores de plano, diagnósticos ou dados de saúde.
+A migration `20261130044006_meta_ads_funnel_feedback.sql` registra os marcos do
+funil mesmo com o transporte desabilitado. O trigger observa `leads.status_id`,
+que é gravado pelo Kanban, edição individual, lote, MCP, Leads API e RPC de
+atendimento autônomo. O trigger do WhatsApp e o webhook da Meta continuam no
+fluxo existente. A mudança grava a hora na transação, o UUID do estágio, a versão
+da regra e, quando disponível, o usuário autenticado. Chamadas sem usuário
+recebem uma origem técnica. O histórico anterior referencia a linha original,
+em vez de atribuir a movimentação a um responsável cadastrado.
 
-As páginas da documentação Meta de CRM/webhooks retornaram HTTP 429 e os termos
-exigiram login durante a inspeção. A consulta ao SDK **não substitui** verificar os
-requisitos atuais e os termos aplicáveis à conta. Antes de qualquer liberação:
+A primeira entrada em Proposta Enviada registra a qualificação, pois essa etapa
+confirma o envio manual da cotação. Saltos diretos para Decisão, Contratação ou
+Convertido também qualificam. Aguardando cotação é uma triagem que ainda pode
+terminar em perda sem gerar sinal. Entrar em Convertido registra
+conversão comercial. A fila de conversão espera um vínculo contratual inequívoco.
+Um contrato direto ou de um membro ativo da mesma oportunidade precisa ter sido
+criado depois da atribuição. Falta ou ambiguidade de contrato aparece no painel.
+Perdido preserva eventual qualificação anterior. A correção administrativa
+registra motivo, ator e horário e suprime novas tentativas do sinal corrigido.
+Quando a API já confirmou o recebimento, a correção deixa o envio registrado
+para conferência no Gerenciador de Eventos.
 
-1. No Gerenciador de Eventos, verificar classificação da fonte de dados,
-   restrições de compartilhamento, dataset vinculado e eventos efetivamente permitidos.
-2. Revisar se compartilhar o próprio vínculo/avanço comercial com planos de saúde
-   é permitido. Excluir campos sensíveis não basta, por si só, para autorizar o envio.
-3. Validar elegibilidade da integração CRM, formato de correspondência por `lead_id`,
-   janela temporal, consentimento/base aplicável e mapeamento dos dois eventos.
-4. Registrar aprovação da configuração, verificação de conformidade e autorização
-   explícita de produção. Não renomear eventos nem trocar origem/dataset para
-   contornar restrições. Se não permitido, manter somente a rastreabilidade interna.
+A reconciliação busca as primeiras transições comprováveis no histórico com os
+aliases de estágio do CRM e conserva seus horários. O estágio atual pode
+qualificar um contato no acompanhamento comercial enquanto a ausência de data
+mantém o evento sem geração. Atividades anteriores à importação e formulários
+de contatos preexistentes sem vínculo comprovado com um novo ciclo não ganham
+crédito publicitário. Origem paga, IDs de campanha, conjunto, anúncio e o lead ID
+de 15 a 17 dígitos são exigidos. O lead ID é transmitido como texto para preservar
+a precisão. [Guia de implementação da Meta](https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/3-implementing-the-crm-integration)
 
-Fontes a revisar nessa etapa: [CRM Conversions API](https://developers.facebook.com/docs/marketing-api/conversions-api/conversion-leads-integration/),
-[obtenção de leads](https://developers.facebook.com/docs/marketing-api/guides/lead-ads/retrieving/),
-[validação de webhooks](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/),
-[parâmetros de correspondência](https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/customer-information-parameters/),
-[termos Meta Business Tools](https://www.facebook.com/legal/technology_terms).
+### Confirmar a elegibilidade da fonte de dados
 
-Somente depois dessas verificações, provisionar:
+1. Em **Gerenciador de Eventos → Fontes de dados → Configurações**, verificar o
+   dataset da integração CRM, sua conta conectada, a classificação da fonte e
+   as restrições de compartilhamento. Em **Configurações do negócio**, verificar
+   acesso do administrador e a credencial CAPI gerada para o dataset em questão.
+2. Registrar a decisão de privacidade aplicável ao próprio sinal de interesse ou
+   contratação de plano. Confirmar a base legal, o aviso aos titulares, a
+   finalidade, a classificação e as restrições de compartilhamento da Meta.
+   [Requisitos da Meta](https://business-auth.facebook.com/business/data-privacy/compliance)
+   [LGPD, arts. 6º, 7º, 9º e 11](https://planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)
+3. Confirmar os nomes dos eventos e a linha de base do funil no dataset. A Meta
+   permite nomes definidos pelo anunciante e orienta também transmitir um evento
+   de entrada do CRM para todos os formulários importados. Conferir explicitamente
+   se a fonte já recebe a entrada do CRM. Se a entrada estiver ausente e a Meta
+   exigir esse sinal adicional, sua implementação e autorização devem preceder
+   a ativação para otimização. `QualifiedLead` e `ConvertedLead` são referências
+   de configuração até a aprovação desse dataset.
+   [Guia CRM da Meta](https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/3-implementing-the-crm-integration)
+4. No conjunto de anúncios, verificar **Local da conversão → Formulários
+   instantâneos** e **Meta de desempenho**. `OUTCOME_LEADS` informa o objetivo
+   da campanha e o conjunto define a otimização efetiva. O Gerenciador de Eventos
+   precisa validar os eventos e permitir configurar o alvo de otimização. A Meta
+   lista 200 formulários mensais, volume diário de dados, marco em até 28 dias e
+   taxa de 1% a 40% como orientações de adequação.
+   [Elegibilidade de Conversion Leads](https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration)
+   [Configuração do funil](https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/5-configure-your-sales-funnel)
 
-- `META_CAPI_ACCESS_TOKEN`, `META_CAPI_DATASET_ID`;
-- `META_CAPI_QUALIFIED_EVENT` e `META_CAPI_CONTRACT_EVENT`, distintos e aprovados;
-- `META_CAPI_AUTHORIZATION_REFERENCE`, referência interna de aprovação sem dados pessoais;
-- `META_CAPI_COMPLIANCE_APPROVED=true` e `META_CAPI_ENABLED=true`.
+Após confirmação e autorização de produção, registrar uma nova referência na
+tabela restrita `meta_capi_authorizations` por operação administrativa de banco.
+O registro inclui `reference`, `dataset_id`, `ad_account_id`,
+`qualified_event`, `contract_event`, `approved_by`, `expires_at` e
+`earliest_event_at`. O autor deve ser o aprovador humano real. O padrão autoriza
+eventos somente a partir do registro da aprovação. Fixar um limite anterior
+exige aprovação do envio histórico e continua sujeito ao limite de sete dias.
+Uma substituição de conta, dataset ou mapeamento exige nova referência. Revogar
+a referência antiga registra `revoked_at` e impede novos claims. A pausa
+administrativa no painel registra ator e hora em `meta_capi_pause_audit`. Uma
+requisição já iniciada pode terminar enquanto a pausa entra em vigor.
 
-Além dos secrets, um administrador do servidor deve liberar IDs específicos por
-`meta_ads_release(p_ids,p_dataset,p_qualified_event,p_contract_event,p_approval)`.
-Essa RPC não está exposta ao navegador e não é chamada pelo painel/worker. Destino,
-mapeamento e aprovação precisam coincidir com os secrets. Aprovar o ambiente não
-libera automaticamente eventos históricos. Para pausar, remover `META_CAPI_ENABLED`
-ou defini-lo como `false`; não alterar datas/identidades dos eventos.
+Provisionar no servidor `META_CAPI_ACCESS_TOKEN`, `META_CAPI_DATASET_ID`,
+`META_CAPI_QUALIFIED_EVENT`, `META_CAPI_CONTRACT_EVENT` e
+`META_CAPI_AUTHORIZATION_REFERENCE`. A flag `META_CAPI_COMPLIANCE_APPROVED` deve
+coincidir com a decisão registrada. Habilitar `META_CAPI_ENABLED` somente no
+último passo. O worker verifica referência, destino, mapeamento, conta,
+validade e pausa no claim e antes do envio. O payload inclui `event_name`,
+`event_time`, `event_id`, `action_source=system_generated`,
+`user_data.lead_id`, `custom_data.event_source=crm` e
+`lead_event_source=Kifer CRM`. Não inclui atributos de saúde, dados
+financeiros, respostas, produtos ou identificadores pessoais adicionais.
+
+O painel usa `META_ADS_INSIGHTS_ACCESS_TOKEN`, com `ads_read` na conta, para
+investimento e formulários em `onsite_conversion.lead_grouped`. Períodos seguem a
+data do formulário no CRM e o fuso da conta na Meta. Usar uma conta com o fuso de
+São Paulo para a comparação diária direta. Taxas usam os formulários pagos
+recebidos no CRM. CPL usa formulários reportados pela Meta, CPQL usa qualificados
+do CRM e CAC usa convertidos do CRM. Sem dados ou denominador, a métrica fica
+indisponível.
+
+### Recuperação e verificação
+
+- Antes da migration, consultar somente totais por coorte e estágios históricos,
+  usando o horário real e os aliases oficiais. Após a migration, executar SELECT public.meta_funnel_dry_run() antes de atualizar o worker. Comparar com as atribuições,
+  contratos únicos e janela de sete dias. Manter o transporte desabilitado e
+  acompanhar a criação, retenção e expiração no primeiro ciclo do worker.
+- Implantar primeiro a migration, depois `meta-ads-worker` e `meta-ads-admin`.
+  O cron existente continua invocando o worker. Publicar o frontend depois da
+  função administrativa. Confirmar localmente o schema e a falta de uma autorização
+  ativa antes de validar o transporte.
+- Depois da autorização, usar **Gerenciador de Eventos → dataset CRM → Testar
+  eventos → Testar eventos do servidor**. Usar o token do dataset, o código de
+  teste e um Lead ID autorizado para teste. Conferir a resposta `events_received`
+  e o evento exibido com origem Servidor, horário original, ID estável,
+  `event_source=crm` e `lead_event_source=Kifer CRM`. Verificar **Visão geral**
+  e **Diagnóstico** para confirmar o reconhecimento como evento CRM antes de
+  configurar o alvo no conjunto. O aceite HTTP, a correspondência do Lead ID e o
+  uso na otimização são confirmações distintas.
+  [Verificação pela Meta](https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/4-verify-your-data)
 
 ## Validação ponta a ponta
 
@@ -272,7 +320,7 @@ reservados `202-555`; não usam os IDs da campanha nem contatos reais.
 
 Também são verificados assinatura inválida, desafio, origem divergente, tamanho,
 campos ausentes, falhas transitórias, leases abandonados, defaults ausentes,
-contatos existentes/ambíguos, ausência de qualificação por status, critérios,
+contatos existentes/ambíguos, transições do funil e correção administrativa,
 contratos anteriores/incompatíveis, RLS/grants, autorização administrativa,
 reconciliação e bloqueio de transporte CAPI.
 

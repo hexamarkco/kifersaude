@@ -6,11 +6,25 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { createWebhookHandler } from '../../meta-lead-webhook/handler.ts';
 import { runMetaWorker } from '../meta-ads/worker.ts';
-import type { MetaConfig, Receipt } from '../meta-ads/domain.ts';
+import { capiGateArgs, confirmCapiReceipt } from '../meta-ads/capi.ts';
+import { createGraphClient } from '../meta-ads/graph.ts';
+import type { CapiApproval, Conversion, MetaConfig, Receipt } from '../meta-ads/domain.ts';
 
 const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const admin = id(1), observer = id(2), origin = id(3), responsible = id(4), status = id(5);
 const metaLead = '999999999999999999', page = '111111111111111', form = '222222222222222';
+const stages = {
+  contact: '44844703-1152-4b04-8c3b-c54ec75f0564',
+  attendance: '94b807b4-8914-4323-80c1-686f302b2e38',
+  quote: '85251243-f0bf-4b03-a020-12eecdacf258',
+  proposal: '3f83fc0a-40da-482d-a362-4a9af96a570d',
+  decision: '92ca736c-5bc9-48af-bf01-589c836122e2',
+  contracting: '97c1b01f-505f-43d0-8171-3fa970b7beb5',
+  converted: 'e426dc42-d736-49b1-a8b5-a5c328283b34',
+  reactivation: 'c6131bfc-9d6a-430e-af7c-44f5d6731186',
+  lost: 'e6dfc1b0-720d-446a-8ed1-d773f781bbba',
+  duplicate: 'bfcc30a9-f027-4a8f-ad15-627f1942a05a',
+};
 let db: PGlite;
 const value = async <T>(sql: string, args: unknown[] = []) => (await db.query<{ value: T }>(sql,args)).rows[0]?.value;
 const scalar = <T>(fn: string,args: unknown[] = []) => value<T>(`SELECT public.${fn}(${args.map((_,i) => `$${i+1}`).join(',')}) AS value`,args);
@@ -22,6 +36,8 @@ beforeAll(async () => {
   await db.exec(`
     CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
     CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);
+    CREATE SCHEMA private; CREATE TABLE private.lead_status_aliases(name_key text PRIMARY KEY,status_id uuid);
+    CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
     CREATE TABLE public.user_profiles(id uuid PRIMARY KEY,role text);
     CREATE TABLE public.integration_settings(slug text PRIMARY KEY,settings jsonb,updated_at timestamptz DEFAULT now());
     CREATE TABLE public.lead_origens(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),nome text UNIQUE,ativo boolean);
@@ -31,6 +47,8 @@ beforeAll(async () => {
       origem_id uuid NOT NULL REFERENCES public.lead_origens(id),responsavel_id uuid NOT NULL REFERENCES public.lead_responsaveis(id),
       status_id uuid NOT NULL REFERENCES public.lead_status_config(id),status text,data_criacao timestamptz,arquivado boolean,
       skip_automation boolean,observacoes text);
+    CREATE TABLE public.lead_status_history(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      lead_id uuid NOT NULL REFERENCES public.leads(id),status_anterior text,status_novo text,created_at timestamptz DEFAULT now());
     CREATE TABLE public.contracts(id uuid PRIMARY KEY,lead_id uuid REFERENCES public.leads(id),codigo_contrato text,created_at timestamptz,status text);
     CREATE TABLE public.opportunities(id uuid PRIMARY KEY,name text,status text,archived boolean DEFAULT false);
     CREATE TABLE public.opportunity_leads(opportunity_id uuid REFERENCES public.opportunities(id),lead_id uuid REFERENCES public.leads(id),removed_at timestamptz);
@@ -59,11 +77,16 @@ beforeAll(async () => {
     INSERT INTO public.lead_responsaveis VALUES('${responsible}','Luiza','Luiza',true);
     INSERT INTO public.lead_status_config VALUES('${status}','Novo',true,true,0);`);
   await db.exec(readFileSync(resolve('supabase/migrations/20261126141000_meta_ads_stable_default_ids.sql'),'utf8'));
+  await db.exec(readFileSync(resolve('supabase/migrations/20261130044006_meta_ads_funnel_feedback.sql'),'utf8'));
+  for (const [name, stageId] of Object.entries(stages)) {
+    await db.query('INSERT INTO lead_status_config VALUES($1,$2,true,false,10)', [stageId,name]);
+    await db.query('INSERT INTO private.lead_status_aliases VALUES($1,$2)', [name,stageId]);
+  }
 },60000);
 beforeEach(async () => {
   await db.exec(`TRUNCATE public.meta_integration_attempts,public.meta_conversion_events,public.meta_commercial_reviews,
     public.meta_lead_attributions,public.meta_lead_receipts,public.opportunity_leads,public.opportunities,public.contracts,
-    public.leads,public.test_flow_entries CASCADE;`);
+    public.leads,public.test_flow_entries,public.meta_capi_authorizations CASCADE;`);
   await db.query(`UPDATE integration_settings SET settings=jsonb_build_object('enabled',true,'pageId',$1::text,'formId',$2::text,
     'defaultOrigem','tráfego pago','defaultResponsavel','Luiza','unconfirmedOrigem','Meta — origem não confirmada')`,[page,form]);
 });
@@ -86,6 +109,137 @@ const review = (attr: string,eligible = true,lives = 2,contract: string | null =
   scalar<string>('meta_ads_review',[actor,attr,eligible,lives,true,true,opportunity,contract,completed]);
 const reviewV2 = (attr: string,modality = 'individual',eligible = true,lives = 1,closed = false,contract: string | null = null,completed = false,opportunity: string | null = null,actor = admin) =>
   scalar<string>('meta_ads_review_v2',[actor,attr,modality,eligible,lives,true,true,closed,opportunity,contract,completed]);
+
+const changeStage = (leadId: string, stage: keyof typeof stages) =>
+  db.query('UPDATE leads SET status_id=$1 WHERE id=$2', [stages[stage],leadId]);
+const funnelKinds = async () => (await db.query<{ kind: string }>('SELECT kind FROM meta_conversion_events ORDER BY kind')).rows.map((row) => row.kind);
+const reconcileFunnel = () => scalar<number>('meta_funnel_reconcile');
+async function funnelImport(index = 1, traffic = 'paid', phone = `1202555010${index}`) {
+  const leadgenId = `99999999999999${index}`;
+  await enqueue(leadgenId);
+  const lease = (await claim())!;
+  const leadId = await scalar<string>('meta_ads_import',[lease.leadgen_id,lease.lock_token,JSON.stringify({
+    name: 'Synthetic Funnel Contact',phone,campaign_id: '444444444444444',adset_id: '555555555555555',traffic_type: traffic,
+  })]);
+  const attr = await value<string>('SELECT id::text AS value FROM meta_lead_attributions WHERE leadgen_id=$1',[leadgenId]);
+  return { leadId, attr, leadgenId };
+}
+
+it('qualifies only after a proposal or a later stage and separates hiring, conversion, loss and reactivation', async () => {
+  const { leadId } = await funnelImport();
+  for (const stage of ['contact','attendance','quote','lost','reactivation','quote'] as const) {
+    await changeStage(leadId,stage); await reconcileFunnel();
+    expect(await funnelKinds()).toEqual([]);
+  }
+  for (const stage of ['proposal','decision','contracting','lost','reactivation','quote','contracting'] as const) {
+    await changeStage(leadId,stage); await reconcileFunnel();
+    expect(await funnelKinds()).toEqual(['qualified_lead']);
+  }
+  expect(await value<string>('SELECT stage_id AS value FROM meta_commercial_reviews WHERE funnel_kind=$1',['qualified_lead'])).toBe(stages.proposal);
+  await changeStage(leadId,'converted'); await reconcileFunnel();
+  expect(await funnelKinds()).toEqual(['qualified_lead']);
+  expect(await value<string>("SELECT kind AS value FROM meta_conversion_events LIMIT 1")).toBe('qualified_lead');
+  await db.query("INSERT INTO contracts VALUES($1,$2,'SYNTHETIC',clock_timestamp(),'example')",[id(10),leadId]);
+  await reconcileFunnel();
+  expect(await funnelKinds()).toEqual(['contract_completed','qualified_lead']);
+});
+
+it('handles direct jumps and mixed bulk writes for seven forms without using plan modality', async () => {
+  const leads = [];
+  for (let index=1;index<=7;index++) leads.push(await funnelImport(index));
+  await db.query('UPDATE leads SET status_id=$1 WHERE id=ANY($2::uuid[])',[stages.attendance,leads.map((item) => item.leadId)]);
+  await db.query('BEGIN');
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[admin]);
+  await db.query(`UPDATE leads SET status_id=CASE id WHEN $1 THEN $2::uuid WHEN $3 THEN $4::uuid
+    WHEN $5 THEN $6::uuid ELSE $7::uuid END WHERE id=ANY($8::uuid[])`,
+  [leads[0].leadId,stages.proposal,leads[1].leadId,stages.decision,leads[2].leadId,stages.contracting,stages.lost,leads.slice(0,4).map((item) => item.leadId)]);
+  await db.query('COMMIT');
+  await reconcileFunnel();
+  expect(await funnelKinds()).toEqual(['qualified_lead','qualified_lead','qualified_lead']);
+  expect(await value<number>('SELECT count(*)::integer AS value FROM meta_commercial_reviews WHERE actor_id=$1 AND lives IS NULL',[admin])).toBe(3);
+  const report = await scalar('meta_funnel_report',[admin,'2020-01-01','2020-01-02']);
+  expect(report).toMatchObject({ qualified: 0, eventsAccepted: 0 });
+  await changeStage(leads[4].leadId!,'converted');
+  await db.query("INSERT INTO contracts VALUES($1,$2,'SYNTHETIC',clock_timestamp(),'example')",[id(11),leads[4].leadId]);
+  await reconcileFunnel();
+  expect(await funnelKinds()).toEqual(['contract_completed','qualified_lead','qualified_lead','qualified_lead','qualified_lead']);
+});
+
+it('requires trusted historical time, preserves original attribution and excludes organic and unknown forms', async () => {
+  const original = await funnelImport(1);
+  const repeat = await funnelImport(2,'paid','12025550101');
+  const organic = await funnelImport(3,'organic');
+  const unknown = await funnelImport(4,'unknown');
+  await db.query('UPDATE leads SET status_id=$1 WHERE id=ANY($2::uuid[])',[stages.proposal,[organic.leadId,unknown.leadId]]);
+  await db.exec('BEGIN; ALTER TABLE leads DISABLE TRIGGER meta_capture_funnel_stage;');
+  await changeStage(original.leadId!,'proposal');
+  await db.exec('ALTER TABLE leads ENABLE TRIGGER meta_capture_funnel_stage; COMMIT;');
+  await reconcileFunnel(); expect(await funnelKinds()).toEqual([]);
+  await db.query("INSERT INTO lead_status_history(lead_id,status_anterior,status_novo,created_at) VALUES ($1,'quote','proposal',clock_timestamp())",[original.leadId]);
+  expect(await scalar('meta_funnel_dry_run')).toMatchObject({
+    eligible: 1, qualified: 1, converted: 0, inWindow: 1, outsideWindow: 0,
+    attributionIssues: { EXISTING_CONTACT: 1, NOT_PAID: 2 },
+  });
+  expect(await funnelKinds()).toEqual([]);
+  await reconcileFunnel(); await reconcileFunnel();
+  expect(await funnelKinds()).toEqual(['qualified_lead']);
+  expect(await value<string>('SELECT attribution_id AS value FROM meta_conversion_events')).toBe(original.attr);
+  expect(await value<boolean>('SELECT matched_existing AS value FROM meta_lead_attributions WHERE id=$1',[repeat.attr])).toBe(true);
+  expect(await value<boolean>('SELECT e.occurred_at=h.created_at AS value FROM meta_conversion_events e JOIN meta_commercial_reviews r ON r.id=e.review_id JOIN lead_status_history h ON h.id=r.history_id')).toBe(true);
+  expect(await scalar('meta_funnel_correct',[admin,original.attr,'qualified_lead','Registro sintético incorreto'])).toBe(true);
+  await changeStage(original.leadId!,'lost'); await changeStage(original.leadId!,'proposal'); await reconcileFunnel();
+  expect(await value<string>('SELECT status AS value FROM meta_conversion_events')).toBe('dead');
+});
+
+it('claims only globally authorized events, retries the same ID and requires a positive Graph acknowledgment', async () => {
+  const { leadId } = await funnelImport();
+  await changeStage(leadId!,'proposal'); await reconcileFunnel();
+  const approval: CapiApproval = {
+    enabled: true,complianceApproved: true,authorizationReference: 'synthetic-approval-v1',
+    datasetId: '777777777777777',qualifiedEvent: 'QualifiedLead',contractEvent: 'ConvertedLead',token: 'synthetic-token',
+  };
+  const args = Object.values(capiGateArgs(approval));
+  const claimDelivery = async () => (await scalar<Conversion | null>('meta_capi_claim',args)) ?? null;
+  expect(await scalar('meta_capi_gate',args)).toBe('AUTHORIZATION_MISSING');
+  expect(await claimDelivery()).toBeNull();
+  expect(await value<string>('SELECT status AS value FROM meta_conversion_events')).toBe('held');
+  await db.query("UPDATE integration_settings SET settings=settings || jsonb_build_object('adAccountId','act_111111111111111')");
+  await db.query(`INSERT INTO meta_capi_authorizations(reference,dataset_id,qualified_event,contract_event,ad_account_id,approved_by,earliest_event_at,expires_at)
+    VALUES($1,$2,$3,$4,'act_111111111111111',$5,now()-interval '1 day',now()+interval '1 day')`,[...args,admin]);
+  expect(await scalar('meta_capi_gate',[args[0],'444444444444444',args[2],args[3]])).toBe('DATASET_MISMATCH');
+  expect(await scalar('meta_capi_set_pause',[admin,args[0],true])).toBe(true);
+  expect(await claimDelivery()).toBeNull();
+  expect(await scalar('meta_capi_set_pause',[admin,args[0],false])).toBe(true);
+  const leases = await Promise.all([claimDelivery(),claimDelivery()]);
+  expect(leases.filter(Boolean)).toHaveLength(1);
+  const first = leases.find((event) => event !== null)!;
+  expect(await scalar('meta_ads_finish',['outbound',first.event_id,first.lock_token,'GRAPH_NETWORK',30])).toBe(true);
+  await db.query("UPDATE meta_conversion_events SET next_attempt_at=now()-interval '1 second'");
+  const graphRequests: unknown[] = [];
+  const fetcher: typeof fetch = async (_url, request) => {
+    graphRequests.push(JSON.parse(String(request?.body)));
+    return Response.json({ events_received: 1 });
+  };
+  const result = await runMetaWorker({
+    config: async () => ({ enabled: false,pageId: page,formId: form,commercialField: '',graphVersion: 'v26.0' }),
+    approval,claimInbound: async () => null,claimOutbound: claimDelivery,retrieve: async () => undefined,
+    importLead: async () => {},
+    prepareOutbound: async () => (await scalar<string | null>('meta_capi_gate',args)) ?? null,
+    validateOutbound: async (event) => (await scalar('meta_capi_validate',[event.event_id,event.lock_token,...args])) === null,
+    send: async (dataset,payload,event) => {
+      const response = await createGraphClient('v26.0',approval.token,fetcher)(dataset,{data:[payload]});
+      expect(await scalar('meta_capi_record_dispatch',[event.event_id,event.lock_token])).toBe(true);
+      confirmCapiReceipt(response);
+    },
+    finish: async (direction,eventId,lock,error,retry) => {
+      expect(await scalar('meta_ads_finish',[direction,eventId,lock,error,retry])).toBe(true);
+    },
+  });
+  expect(result.sent).toBe(1);
+  expect(() => confirmCapiReceipt({events_received:0})).toThrow('CAPI_NOT_ACKNOWLEDGED');
+  expect(await value<boolean>('SELECT status=$1 AND sent_at>=dispatched_at AND attempts=2 AS value FROM meta_conversion_events',['sent'])).toBe(true);
+  expect(graphRequests).toEqual([{data:[expect.objectContaining({ event_id:first.event_id,user_data:{lead_id:first.leadgen_id} })]}]);
+});
 
 it('uses stable CRM origin and owner IDs after either display name is renamed', async () => {
   await db.query("UPDATE integration_settings SET settings = settings || jsonb_build_object('defaultOrigemId',$1::text,'defaultResponsavelId',$2::text)",[origin,responsible]);

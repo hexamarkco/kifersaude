@@ -1,5 +1,27 @@
 import { databaseClient, getSupabaseErrorMessage } from '../../../../infrastructure/supabase';
-import type { MetaReviewInput, MetaSnapshot } from '../domain/metaAds';
+import type { MetaFunnelEventKind, MetaFunnelFilters, MetaFunnelReport, MetaReviewInput, MetaSnapshot } from '../domain/metaAds';
+
+export async function loadMetaFunnel(filters: MetaFunnelFilters): Promise<MetaFunnelReport> {
+  const { data, error } = await databaseClient.functions.invoke<MetaFunnelReport>('meta-ads-admin', {
+    body: { action: 'funnelReport', ...filters },
+  });
+  if (error || !data) throw new Error(await getSupabaseErrorMessage(error, 'Não foi possível consultar o funil comercial.'));
+  return data;
+}
+
+export async function setMetaCapiPaused(paused: boolean): Promise<void> {
+  const { data, error } = await databaseClient.functions.invoke<{ changed: boolean }>('meta-ads-admin', {
+    body: { action: 'pauseCapi', paused },
+  });
+  if (error || data?.changed !== true) throw new Error(await getSupabaseErrorMessage(error, 'Não foi possível atualizar a pausa do envio.'));
+}
+
+export async function correctMetaFunnel(attributionId: string, kind: MetaFunnelEventKind, reason: string): Promise<void> {
+  const { data, error } = await databaseClient.functions.invoke<{ changed: boolean }>('meta-ads-admin', {
+    body: { action: 'correctFunnel', attributionId, kind, reason },
+  });
+  if (error || data?.changed !== true) throw new Error(await getSupabaseErrorMessage(error, 'Não foi possível corrigir o marco comercial.'));
+}
 
 export async function loadMetaAds(search = ''): Promise<MetaSnapshot> {
   const { data, error } = await databaseClient.functions.invoke<MetaSnapshot>('meta-ads-admin', { body: { action: 'snapshot',search } });

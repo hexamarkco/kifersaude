@@ -98,11 +98,19 @@ export type CapiApproval = {
   enabled: boolean; complianceApproved: boolean; authorizationReference: string;
   datasetId: string; qualifiedEvent: string; contractEvent: string; token: string;
 };
+export function capiConfigurationIssue(approval: CapiApproval): string | null {
+  if (!approval.enabled) return 'TRANSMISSION_DISABLED';
+  if (!approval.complianceApproved) return 'COMPLIANCE_UNCONFIRMED';
+  if (!approval.authorizationReference.trim()) return 'AUTHORIZATION_MISSING';
+  if (!metaId(approval.datasetId)) return 'DATASET_MISSING';
+  if (!approval.token.trim()) return 'TOKEN_MISSING';
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(approval.qualifiedEvent) ||
+    !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(approval.contractEvent) ||
+    approval.qualifiedEvent === approval.contractEvent) return 'EVENT_MAPPING_INVALID';
+  return null;
+}
 export function canSend(approval: CapiApproval): boolean {
-  return approval.enabled && approval.complianceApproved && Boolean(approval.authorizationReference.trim()) &&
-    Boolean(metaId(approval.datasetId)) && Boolean(approval.token) &&
-    /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(approval.qualifiedEvent) &&
-    /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(approval.contractEvent) && approval.qualifiedEvent !== approval.contractEvent;
+  return capiConfigurationIssue(approval) === null;
 }
 export function buildConversion(event: Conversion, approval: CapiApproval, now = Date.now()) {
   if (!canSend(approval) || event.dataset_id !== approval.datasetId || event.approval_reference !== approval.authorizationReference ||

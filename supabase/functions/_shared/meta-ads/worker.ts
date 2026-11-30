@@ -8,10 +8,11 @@ export type WorkerDependencies = {
   retrieve: (id: string) => Promise<unknown>;
   importLead: (receipt: Receipt, lead: ImportedLead) => Promise<'validated_test' | void>;
   validateOutbound: (event: Conversion) => Promise<boolean>;
-  send: (dataset: string, event: ReturnType<typeof buildConversion>) => Promise<void>;
+  send: (dataset: string, payload: ReturnType<typeof buildConversion>, event: Conversion) => Promise<void>;
   finish: (direction: 'inbound' | 'outbound', id: string, lock: string,
     error: string | null, retrySeconds: number | null) => Promise<void>;
   approval: CapiApproval;
+  prepareOutbound?: () => Promise<string | null>;
 };
 export function isValidationLeadId(id: string, configuredIds: string): boolean {
   return /^\d+$/.test(id) && configuredIds.split(',').some((value) => value.trim() === id);
@@ -19,7 +20,7 @@ export function isValidationLeadId(id: string, configuredIds: string): boolean {
 
 export async function runMetaWorker(deps: WorkerDependencies) {
   const config = await deps.config();
-  const result = { imported: 0, validatedTests: 0, sent: 0, failed: 0, capiEnabled: canSend(deps.approval) };
+  const result = { imported: 0, validatedTests: 0, sent: 0, failed: 0, capiEnabled: canSend(deps.approval), capiBlockReason: null as string | null };
   // Small batches remain below the edge wall-clock limit with 15s Graph timeouts.
   for (let index = 0; config.enabled && index < 4; index++) {
     const receipt = await deps.claimInbound();
@@ -37,6 +38,10 @@ export async function runMetaWorker(deps: WorkerDependencies) {
       result.failed++;
     }
   }
+  if (deps.prepareOutbound) {
+    result.capiBlockReason = await deps.prepareOutbound();
+    result.capiEnabled = result.capiEnabled && result.capiBlockReason === null;
+  }
   // Disabled delivery never claims an event, changes a lease or calls Graph CAPI.
   for (let index = 0; result.capiEnabled && index < 4; index++) {
     const event = await deps.claimOutbound();
@@ -44,7 +49,7 @@ export async function runMetaWorker(deps: WorkerDependencies) {
     try {
       const payload = buildConversion(event, deps.approval);
       if (!await deps.validateOutbound(event)) throw new MetaError('COMMERCIAL_SIGNAL_REVOKED');
-      await deps.send(event.dataset_id, payload);
+      await deps.send(event.dataset_id, payload, event);
       await deps.finish('outbound', event.event_id, event.lock_token, null, null);
       result.sent++;
     } catch (error) {

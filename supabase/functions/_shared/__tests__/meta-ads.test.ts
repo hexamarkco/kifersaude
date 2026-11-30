@@ -159,7 +159,7 @@ describe('reliable worker and delivery gates', () => {
     expect(Object.keys(payload.user_data)).toEqual(['lead_id']);
     const deps = worker({ approval,claimInbound: vi.fn().mockResolvedValue(null),claimOutbound: vi.fn().mockResolvedValueOnce(event).mockResolvedValue(null) });
     expect((await runMetaWorker(deps)).sent).toBe(1);
-    expect(deps.send).toHaveBeenCalledWith(approval.datasetId,payload);
+    expect(deps.send).toHaveBeenCalledWith(approval.datasetId,payload,event);
     expect(deps.finish).toHaveBeenCalledWith('outbound',event.event_id,event.lock_token,null,null);
   });
   it('never transmits revoked commercial signals', async () => {

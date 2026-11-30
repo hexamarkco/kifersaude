@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Alert, Button, Card, Field, Select, Input, SectionHeader } from '../../../../design-system';
 import { metaConnectionLabel } from '../domain/metaAds';
 import { useMetaAds } from '../hooks/useMetaAds';
-import { MetaCommercialReview } from './MetaCommercialReview';
+import { MetaFunnelSummary } from './MetaFunnelSummary';
 
 const date = (value: string | null) => value ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Ainda não registrado';
 const outcome: Record<string, string> = {
@@ -35,12 +35,13 @@ export default function MetaAdsPanel() {
   const forms = snapshot ? Object.entries({ ...snapshot.settings.forms, ...(snapshot.settings.formId ? { [snapshot.settings.formId]: snapshot.settings.commercialField } : {}) }) : [];
   const attribution = snapshot?.attributions.find((item) => item.id === selected);
   return <section className="space-y-4">
-    <SectionHeader title="Recebimento de leads" description="Acompanhe formulários e avaliações comerciais." descriptionPlacement="visible"
+    <SectionHeader title="Recebimento de leads" description="Acompanhe os formulários recebidos e o resultado comercial dos anúncios." descriptionPlacement="visible"
       action={<Button variant="secondary" onClick={() => void state.refresh()} loading={state.loading}>Atualizar recebimentos</Button>} />
     {state.loading && !snapshot && <LoadingState label="Carregando Meta Ads" placeholder={<RecordFieldsSkeleton />} />}
     {state.error && <Alert tone="danger">{state.error}</Alert>}
     {state.message && <Alert>{state.message}</Alert>}
     {snapshot && <>
+      <MetaFunnelSummary />
       <section className="kds-workspace-record-metrics" aria-label="Resumo do Meta Ads">
         <KpiCard title="Recebimentos" value={snapshot.received} trend={`${snapshot.pending} aguardando processamento`} icon={<Inbox aria-hidden="true" />} />
         <KpiCard title="Leads importados" value={snapshot.imported} trend={`Última importação · ${date(snapshot.lastImportedAt)}`} icon={<Activity aria-hidden="true" />} />
@@ -73,11 +74,11 @@ export default function MetaAdsPanel() {
         <Text className="mt-2 text-xs text-[var(--text-muted)]">Salvar não comprova a entrega do webhook. Valide o recebimento antes de iniciar uma campanha.</Text>
       </Card>
       <Alert tone="warning" title={snapshot.capiEnabled ? 'Envio comercial liberado no servidor' : 'Envio à Meta desabilitado'}>
-        {snapshot.capiEnabled ? 'Somente sinais liberados individualmente podem ser enviados.' : 'As avaliações ficam registradas no CRM. O envio exige revisão das restrições de dados de saúde, aprovação da configuração e autorização explícita.'}
+        {snapshot.capiEnabled ? 'O envio segue a autorização global e a janela de cada evento.' : 'O CRM continua registrando o avanço comercial. Consulte o motivo do bloqueio no resultado comercial.'}
       </Alert>
       <Card>
         <Heading level={3} className="font-[var(--font-display)] text-lg">Leads dos anúncios: origem e resultado</Heading>
-        <Text className="mt-2 text-sm text-[var(--text-muted)]">Confira de qual anúncio veio o contato e registre a modalidade, a qualificação e o fechamento da negociação.</Text>
+        <Text className="mt-2 text-sm text-[var(--text-muted)]">Confira de qual anúncio veio o contato e os dados de recebimento.</Text>
         <form className="my-4 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); state.search(search); setSelected(''); }}>
           <Field label="Buscar lead por nome ou identificação da Meta"><Input value={search} maxLength={100} onChange={(e) => setSearch(e.target.value)} /></Field>
           <Button variant="secondary" type="submit" loading={state.loading}>Buscar</Button>
@@ -98,7 +99,7 @@ export default function MetaAdsPanel() {
               <div><dt>Cadastro no CRM</dt><dd>{attribution.matched_existing ? 'Contato existente preservado' : 'Novo contato'}</dd></div>
               <div><dt>Origem do formulário</dt><dd>{attribution.traffic_type === 'paid' ? 'Anúncio identificado' : attribution.traffic_type === 'organic' ? 'Preenchimento orgânico · sem sinal publicitário' : 'Origem ainda não confirmada · sem sinal publicitário'}</dd></div>
             </dl>
-            <MetaCommercialReview key={`${attribution.id}:${attribution.latest_review?.reviewed_at ?? ''}`} attribution={attribution} saving={state.saving} save={state.review} />
+
           </div>}
         </>}
         <Text className="mt-3 text-xs text-[var(--text-muted)]">Exibindo até 50 entradas recentes. O histórico completo permanece armazenado.</Text>

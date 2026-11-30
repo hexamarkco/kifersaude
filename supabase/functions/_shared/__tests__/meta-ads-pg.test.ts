@@ -79,6 +79,7 @@ beforeAll(async () => {
   await db.exec(readFileSync(resolve('supabase/migrations/20261126141000_meta_ads_stable_default_ids.sql'),'utf8'));
   await db.exec(readFileSync(resolve('supabase/migrations/20261130044006_meta_ads_funnel_feedback.sql'),'utf8'));
   await db.exec(readFileSync(resolve('supabase/migrations/20261130130954_meta_ads_disqualification_report.sql'),'utf8'));
+  await db.exec(readFileSync(resolve('supabase/migrations/20261130132404_meta_ads_preserve_qualification_outcome.sql'),'utf8'));
   for (const [name, stageId] of Object.entries(stages)) {
     await db.query('INSERT INTO lead_status_config VALUES($1,$2,true,false,10)', [stageId,name]);
     await db.query('INSERT INTO private.lead_status_aliases VALUES($1,$2)', [name,stageId]);
@@ -145,7 +146,7 @@ it('qualifies only after a proposal or a later stage and separates hiring, conve
   expect(await funnelKinds()).toEqual(['contract_completed','qualified_lead']);
 });
 
-it('reports loss and reactivation as disqualified without erasing historic qualification or generating negative events', async () => {
+it('disqualifies losses and reactivations only before a valid quotation', async () => {
   const lost = await funnelImport(1);
   const reactivation = await funnelImport(2);
   const quoted = await funnelImport(3);
@@ -162,14 +163,18 @@ it('reports loss and reactivation as disqualified without erasing historic quali
   await changeStage(quoted.leadId!,'reactivation');
   await reconcileFunnel();
   expect(await report()).toMatchObject({
-    disqualified: 3, awaiting: 0, qualified: 1, qualifiedWithDate: 1, eventsGenerated: 1,
+    disqualified: 2, awaiting: 0, qualified: 1, qualifiedWithDate: 1, converted: 0, eventsGenerated: 1,
     rows: expect.arrayContaining([
       expect.objectContaining({ id: lost.attr, commercial_status: 'disqualified', qualified_at: null }),
       expect.objectContaining({ id: reactivation.attr, commercial_status: 'disqualified', qualified_at: null }),
-      expect.objectContaining({ id: quoted.attr, commercial_status: 'disqualified', qualified_at: expect.any(String) }),
+      expect.objectContaining({ id: quoted.attr, commercial_status: 'qualified', qualified_at: expect.any(String) }),
     ]),
   });
   expect(await funnelKinds()).toEqual(['qualified_lead']);
+
+  await changeStage(quoted.leadId!,'lost');
+  await reconcileFunnel();
+  expect(await report()).toMatchObject({ disqualified: 2, qualified: 1, converted: 0, eventsGenerated: 1 });
 
   await changeStage(quoted.leadId!,'proposal');
   await reconcileFunnel();

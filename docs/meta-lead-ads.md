@@ -205,8 +205,8 @@ terminar em perda sem gerar sinal. Entrar em Convertido registra
 conversão comercial. A fila de conversão espera um vínculo contratual inequívoco.
 Um contrato direto ou de um membro ativo da mesma oportunidade precisa ter sido
 criado depois da atribuição. Falta ou ambiguidade de contrato aparece no painel.
-Perdido e Reativação contam como desqualificados no estágio atual. Um lead que
-já recebeu cotação continua no histórico dos qualificados. Esses estágios são
+Perdido e Reativação contam como desqualificados somente antes da cotação.
+Quem já recebeu cotação permanece qualificado. Esses estágios são
 usados no relatório interno. A Meta orienta remover resultados negativos do
 funil de otimização. [Configuração do funil da Meta](https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/5-configure-your-sales-funnel)
 

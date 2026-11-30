@@ -3,9 +3,7 @@ import { archiveCommWhatsAppMedia, readCommWhatsAppMediaBlob } from '../comm-wha
 import { isPlausibleMediaSignature, type MediaFileKind } from '../file-signature.ts';
 
 /** The calling adapter must validate the media origin before handing off the download. */
-export async function archiveProviderMedia(
-  admin: SupabaseClient, id: string, media: { url: string; mimeType: string; type: string },
-) {
+export async function downloadProviderMedia(media: { url: string; mimeType: string; type: string }) {
   const response = await fetch(media.url, { redirect: 'error', signal: AbortSignal.timeout(15_000) })
     .catch(() => { throw new Error('O arquivo do provedor está indisponível.'); });
   if (!response.ok) throw new Error('O arquivo do provedor está indisponível.');
@@ -19,8 +17,15 @@ export async function archiveProviderMedia(
   if (!blob.size || !isPlausibleMediaSignature(kind, header)) {
     throw new Error('O conteúdo do arquivo não corresponde ao formato esperado.');
   }
-  await archiveCommWhatsAppMedia(admin, { mediaId: id, blob, mimeType });
-  return mimeType;
+  return { blob, mimeType };
+}
+
+export async function archiveProviderMedia(
+  admin: SupabaseClient, id: string, media: Parameters<typeof downloadProviderMedia>[0],
+) {
+  const file = await downloadProviderMedia(media);
+  await archiveCommWhatsAppMedia(admin, { mediaId: id, ...file });
+  return file.mimeType;
 }
 
 export async function fetchAllowedOutboundAttachment(

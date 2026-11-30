@@ -242,12 +242,14 @@ Deno.serve(async (req: Request) => {
 
   let retryDispatched = false;
   let retryRequestId: string | null = null;
+  let retryAdmin: ReturnType<typeof createAdminClient> | null = null;
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
     const supabaseAdmin = createAdminClient();
+    retryAdmin = supabaseAdmin;
     const serviceActor = await resolveMcpServiceActor(req, supabaseAdmin, serviceRoleKey);
     let actorUserId = '';
     let actorProfileId = '';
@@ -389,7 +391,7 @@ Deno.serve(async (req: Request) => {
 
     const transport = await readWhatsAppTransport(supabaseAdmin);
     const provider = resolveMessageProvider(transport, toTrimmedString(target.external_message_id));
-    if (provider === 'zapi' && target.delivery_status !== 'failed') {
+    if (provider !== 'whapi' && target.delivery_status !== 'failed') {
       throw new WhatsAppTransportError('O reenvio exige uma falha confirmada pela Z-API.');
     }
     if (provider === 'whapi' && !token) {
@@ -446,7 +448,7 @@ Deno.serve(async (req: Request) => {
       legacy: () => whapi.post(url, legacyBody, { 'Content-Type': 'application/json' }, 30_000, assertSendPermission),
     });
     let requestBody: BodyInit = legacyBody;
-    if (provider === 'zapi') {
+    if (provider !== 'whapi') {
       const blob = await getCachedCommWhatsAppMedia(supabaseAdmin, retryTarget.media_id!);
       if (!blob) throw new WhatsAppTransportError('O anexo precisa estar no histórico para ser reenviado.');
       const form = new FormData();
@@ -529,13 +531,17 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     console.error('[comm-whatsapp-retry-message] erro inesperado', error);
     if (error instanceof ContactPermissionBlockedError || error instanceof ContactPermissionCheckError) {
-      if (retryRequestId) {
-        await failRetryRequest(supabaseAdmin, retryRequestId, error.message);
+      if (retryRequestId && retryAdmin) {
+        await failRetryRequest(retryAdmin, retryRequestId, error.message);
       }
       return new Response(JSON.stringify({ error: error.message, code: error.code, ambiguous: false }), {
         status: error instanceof ContactPermissionBlockedError ? 409 : 503,
         headers: jsonHeaders,
       });
+    }
+    if (error instanceof WhatsAppTransportError) {
+      if (!error.uncertain && retryRequestId && retryAdmin) await failRetryRequest(retryAdmin, retryRequestId, error.message);
+      return Response.json({ error: error.message, ambiguous: error.uncertain }, { status: error.status, headers: jsonHeaders });
     }
     // Se ja tinhamos chamado a Whapi quando a excecao ocorreu, nao ha garantia
     // de que o reenvio nao chegou ao destinatario - sinalizamos como ambiguo.

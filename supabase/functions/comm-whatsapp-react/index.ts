@@ -1,3 +1,4 @@
+import { runUazapiMutation } from '../_shared/comm-whatsapp/transport.ts';
 import { readWhatsAppTransport, resolveMessageProvider, runZapiMutation, withWhatsAppOperation, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
 import { zapiDestination, zapiNativeId, zapiRecord } from '../_shared/comm-whatsapp/zapi.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
@@ -150,6 +151,7 @@ Deno.serve(async (req: Request) => {
     if (chatRoute.identityConflict) throw new WhatsAppTransportError('Revise a identidade da conversa antes de reagir.');
     const response = provider === 'whapi'
       ? await withWhatsAppOperation(supabaseAdmin, transport, () => whapi.sendReaction(messageId, chatRoute.externalChatId, emoji || null))
+      : provider === 'uazapi' ? await runUazapiMutation(supabaseAdmin, transport, channel.phone_number, messageId, 'react', emoji || '')
       : await runZapiMutation(supabaseAdmin, transport, channel.phone_number, async (adapter, instanceId) => {
           const phone = zapiDestination(chatRoute.externalChatId, chatRoute.phoneNumber);
           const nativeId = zapiNativeId(instanceId, messageId);
@@ -167,7 +169,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const reactedAt = getNowIso();
-    if (provider === 'zapi') {
+    if (provider !== 'whapi') {
       return new Response(JSON.stringify({ success: true, pending: true }), { status: 202, headers: jsonHeaders });
     }
     await applyCommWhatsAppMessageMutation(supabaseAdmin, {

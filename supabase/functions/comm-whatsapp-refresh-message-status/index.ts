@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { authorizeDashboardUser, isServiceRoleRequest } from '../_shared/dashboard-auth.ts';
 import { readWhatsAppTransport } from '../_shared/comm-whatsapp/transport.ts';
+import { createUazapiAdapter, getUazapiCredentials } from '../_shared/comm-whatsapp/uazapi.ts';
 import {
   COMM_WHATSAPP_MODULE,
   corsHeaders,
@@ -56,7 +57,7 @@ type RefreshedStatus = {
   external_message_id: string;
   previous_status: string;
   delivery_status: string;
-  whapi_delivery_status: string;
+  whapi_delivery_status?: string;
   updated: boolean;
 };
 
@@ -142,6 +143,7 @@ async function loadRefreshableMessages(
     staleBefore?: string | null;
     messageAtAfter?: string | null;
     statuses?: string[];
+    uazapiInstanceId?: string;
   },
 ) {
   let query = supabaseAdmin
@@ -150,12 +152,15 @@ async function loadRefreshableMessages(
     .eq('channel_id', params.channelId)
     .eq('direction', 'outbound')
     .not('external_message_id', 'is', null)
-    .not('external_message_id', 'like', 'zapi:%')
     .order(params.staleBefore ? 'delivery_status_checked_at' : 'message_at', {
       ascending: Boolean(params.staleBefore),
       nullsFirst: Boolean(params.staleBefore),
     })
     .limit(params.limit);
+
+  query = params.uazapiInstanceId
+    ? query.like('external_message_id', 'uazapi:' + params.uazapiInstanceId.replaceAll('_', '\\_') + ':%')
+    : query.not('external_message_id', 'like', 'zapi:%').not('external_message_id', 'like', 'uazapi:%');
 
   if (params.chatId) {
     query = query.eq('chat_id', params.chatId);
@@ -325,14 +330,23 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if ((await readWhatsAppTransport(supabaseAdmin)).provider === 'zapi') {
+    const transport = await readWhatsAppTransport(supabaseAdmin);
+    if (transport.provider === 'zapi') {
       return new Response(JSON.stringify({ refreshed: [], checked: 0, updated: 0, source: 'webhook' }), {
         status: 200,
         headers: jsonHeaders,
       });
     }
 
-    if (!token) {
+    const uazapiCredentials = transport.provider === 'uazapi' ? getUazapiCredentials(Deno.env.get) : null;
+    if (transport.provider === 'uazapi' && (!uazapiCredentials || uazapiCredentials.instanceId !== transport.instanceId)) {
+      return new Response(JSON.stringify({ error: 'Instância ativa da Uazapi indisponível.' }), {
+        status: 409,
+        headers: jsonHeaders,
+      });
+    }
+    const uazapi = uazapiCredentials ? createUazapiAdapter(uazapiCredentials) : null;
+    if (!uazapi && !token) {
       return new Response(JSON.stringify({ error: 'Token da Whapi nao configurado.' }), {
         status: 400,
         headers: jsonHeaders,
@@ -363,10 +377,14 @@ Deno.serve(async (req: Request) => {
       externalMessageIds,
       limit,
       staleBefore,
-      statuses: isCronRefresh ? ['pending', 'queued', 'sending'] : undefined,
+      statuses: isCronRefresh && !uazapi ? ['pending', 'queued', 'sending'] : undefined,
+      uazapiInstanceId: uazapiCredentials?.instanceId,
+      messageAtAfter: isCronRefresh && uazapi
+        ? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+        : undefined,
     });
 
-    if (isCronRefresh && rows.length < limit) {
+    if (isCronRefresh && !uazapi && rows.length < limit) {
       const recentlyDeliveredRows = await loadRefreshableMessages(supabaseAdmin, {
         channelId: channel.id,
         externalMessageIds: [],
@@ -386,11 +404,44 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const chatsById = await loadChatsById(supabaseAdmin, rows.map((row) => row.chat_id));
+    const chatsById = uazapi ? new Map<string, ChatRow>() : await loadChatsById(supabaseAdmin, rows.map((row) => row.chat_id));
     const chatMessagesCache = new Map<string, Array<Record<string, unknown>>>();
     const refreshed: RefreshedStatus[] = [];
+    let failedChecks = 0;
 
-    const refreshRow = async (row: MessageRow) => {
+    const refreshUazapiRow = async (row: MessageRow) => {
+      if (!uazapi) return;
+      const externalMessageId = row.external_message_id;
+      const deliveryStatus = await uazapi.lookupDeliveryStatus(externalMessageId, channel.phone_number)
+        .catch(() => {
+          failedChecks += 1;
+          return null;
+        });
+      if (deliveryStatus) {
+        if (normalizeStatus(row.delivery_status) !== deliveryStatus) {
+          await updateCommWhatsAppMessageStatus(supabaseAdmin, {
+            channelId: channel.id,
+            externalMessageId,
+            deliveryStatus,
+            statusUpdatedAt: getNowIso(),
+          });
+        }
+
+        const persistedStatus = await loadMessageStatusById(supabaseAdmin, row.id);
+        if (persistedStatus) {
+          refreshed.push({
+            id: row.id,
+            external_message_id: externalMessageId,
+            previous_status: row.delivery_status,
+            delivery_status: persistedStatus,
+            updated: normalizeStatus(persistedStatus) !== normalizeStatus(row.delivery_status),
+          });
+        }
+      }
+      if (isCronRefresh) await markMessageStatusChecked(supabaseAdmin, row.id, getNowIso());
+    };
+
+    const refreshWhapiRow = async (row: MessageRow) => {
       const externalMessageId = toTrimmedString(row.external_message_id);
       if (!externalMessageId) return;
 
@@ -452,8 +503,9 @@ Deno.serve(async (req: Request) => {
       }
     };
 
-    if (isCronRefresh) {
-      await mapWithConcurrency(rows, CRON_REFRESH_CONCURRENCY, refreshRow);
+    const refreshRow = uazapi ? refreshUazapiRow : refreshWhapiRow;
+    if (isCronRefresh || uazapi) {
+      await mapWithConcurrency(rows, isCronRefresh ? CRON_REFRESH_CONCURRENCY : 2, refreshRow);
     } else {
       for (const row of rows) await refreshRow(row);
     }
@@ -463,6 +515,7 @@ Deno.serve(async (req: Request) => {
         refreshed,
         checked: rows.length,
         updated: refreshed.filter((item) => item.updated).length,
+        ...(uazapi && { failedChecks }),
       }),
       {
         status: 200,

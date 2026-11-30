@@ -7,11 +7,20 @@ export type WebhookDiagnosticStatus =
   | 'receiving_messages'
   | 'waiting_first_event';
 
-export type WhatsAppProvider = 'whapi' | 'zapi';
+export type WhatsAppProvider = 'whapi' | 'zapi' | 'uazapi';
+export type WhatsAppAdminAction = 'getConfig' | 'refreshHealth' | 'switchProvider' | 'connectUazapi' | 'disconnectUazapi' | 'recoverHistory';
+export type WhatsAppAdminOptions = { provider?: WhatsAppProvider; revision?: number; transferPending?: boolean; pairWithChannelPhone?: boolean };
 
 type ProviderDiagnostics = {
   configured: boolean;
+  capabilities?: {
+    remoteHistory: boolean;
+    recoveryAfterReconnect: boolean;
+    forward: boolean;
+    star: boolean;
+  };
   webhookConfigured: boolean;
+  webhookVerified?: boolean | null;
   connected: boolean | null;
   phone: string | null;
   checkedAt: string | null;
@@ -19,14 +28,19 @@ type ProviderDiagnostics = {
   lastWebhookAt?: string | null;
   lastInboundAt?: string | null;
   webhookUrl?: string;
+  outageStartedAt?: string | null;
+  recoveredConnectionAt?: string | null;
+  recoveryStatus?: 'offline' | 'recovering' | 'available_history_imported' | null;
+  lastRecoveryAt?: string | null;
 };
 
 export type ChannelAdminState = {
+  pairing?: { qr: string | null; pairCode: string | null };
   transport?: {
     activeProvider: WhatsAppProvider;
     revision: number;
     uncertainAttempts?: number;
-    providers: Record<WhatsAppProvider, ProviderDiagnostics>;
+    providers: Record<'whapi' | 'zapi', ProviderDiagnostics> & Partial<Record<'uazapi', ProviderDiagnostics>>;
   };
   channel: {
     connection_status?: string | null;
@@ -57,8 +71,8 @@ export async function loadAiProviderModels(provider: AiProvider): Promise<unknow
 }
 
 export async function loadWhatsAppChannelState(
-  action: 'getConfig' | 'refreshHealth' | 'switchProvider',
-  options: { provider?: WhatsAppProvider; revision?: number; transferPending?: boolean } = {},
+  action: WhatsAppAdminAction,
+  options: WhatsAppAdminOptions = {},
 ): Promise<ChannelAdminState> {
   const { data, error } = await databaseClient.functions.invoke('comm-whatsapp-admin', {
     body: { action, ...options },

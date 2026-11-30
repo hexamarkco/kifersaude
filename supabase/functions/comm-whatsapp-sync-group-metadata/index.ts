@@ -1,3 +1,6 @@
+import { createUazapiAdapter, getUazapiCredentials } from '../_shared/comm-whatsapp/uazapi.ts';
+import { normalizeUazapiGroup } from '../_shared/comm-whatsapp/uazapi-events.ts';
+import { verifyConnectedNumber } from '../_shared/comm-whatsapp/transport.ts';
 import { createZapiAdapter, zapiDestination } from '../_shared/comm-whatsapp/zapi.ts';
 import { normalizeZapiGroup } from '../_shared/comm-whatsapp/zapi-groups.ts';
 import { getZapiCredentials, readWhatsAppTransport, verifyZapiNumber, withWhatsAppOperation } from '../_shared/comm-whatsapp/transport.ts';
@@ -11,7 +14,7 @@ import {
   fetchWhapiGroup,
   persistWhapiGroupSnapshot,
 } from '../_shared/comm-whatsapp.ts';
-import { normalizeWhapiGroupSnapshot } from '../_shared/whapi-group-webhook-parser.ts';
+import { normalizeWhapiGroupSnapshot, type WhapiGroupSnapshot } from '../_shared/whapi-group-webhook-parser.ts';
 
 declare const Deno: {
   env: {
@@ -48,11 +51,10 @@ const syncGroup = async (
   channelId: string,
   token: string,
   externalGroupId: string,
-  zapi?: ReturnType<typeof createZapiAdapter>,
+  fetchSnapshot?: (id: string) => Promise<WhapiGroupSnapshot | null>,
 ): Promise<GroupSyncResult> => {
   try {
-    const snapshot = zapi
-      ? normalizeZapiGroup(await zapi.request(`light-group-metadata/${encodeURIComponent(zapiDestination(externalGroupId))}`), externalGroupId)
+    const snapshot = fetchSnapshot ? await fetchSnapshot(externalGroupId)
       : normalizeWhapiGroupSnapshot(await fetchWhapiGroup({ token, groupId: externalGroupId }));
     if (!snapshot) {
       return {
@@ -133,7 +135,13 @@ Deno.serve(async (req: Request) => {
     if (transport.provider === 'zapi' && !zapi) {
       return new Response(JSON.stringify({ error: 'Configure as credenciais da Z-API.' }), { status: 422, headers: jsonHeaders });
     }
-    if (!zapi && !settings.token) {
+    const uazapiCredentials = transport.provider === 'uazapi' ? getUazapiCredentials(Deno.env.get) : null;
+    const uazapi = uazapiCredentials && uazapiCredentials.instanceId === transport.instanceId
+      ? createUazapiAdapter(uazapiCredentials) : null;
+    if (transport.provider === 'uazapi' && !uazapi) {
+      return Response.json({ error: 'Configure a instância ativa da Uazapi.' }, { status: 422, headers: jsonHeaders });
+    }
+    if (transport.provider === 'whapi' && !settings.token) {
       return new Response(JSON.stringify({ error: 'Token da Whapi nao configurado.' }), {
         status: 400,
         headers: jsonHeaders,
@@ -142,6 +150,12 @@ Deno.serve(async (req: Request) => {
 
     const channel = await ensurePrimaryChannel(supabaseAdmin);
     if (zapi) await verifyZapiNumber(zapi, channel.phone_number);
+    if (uazapi) await verifyConnectedNumber(uazapi, channel.phone_number);
+    const fetchSnapshot = zapi ? async (id: string) => {
+      const remoteId = encodeURIComponent(zapiDestination(id));
+      return normalizeZapiGroup(await zapi.request('light-group-metadata/' + remoteId), id);
+    } : uazapi ? async (id: string) => normalizeUazapiGroup(await uazapi.readGroup(id), id)
+      : undefined;
     const { data: groups, error: groupsError } = await supabaseAdmin
       .from('comm_whatsapp_chats')
       .select('external_chat_id')
@@ -168,7 +182,7 @@ Deno.serve(async (req: Request) => {
       const batch = groupIds.slice(offset, offset + batchSize);
       results.push(...await Promise.all(
         batch.map((groupId) => withWhatsAppOperation(supabaseAdmin, transport, () =>
-          syncGroup(supabaseAdmin, channel.id, settings.token, groupId, zapi))),
+          syncGroup(supabaseAdmin, channel.id, settings.token, groupId, fetchSnapshot))),
       ));
     }
 

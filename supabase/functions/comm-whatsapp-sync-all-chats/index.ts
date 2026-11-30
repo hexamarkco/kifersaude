@@ -1,3 +1,4 @@
+import { discoverUazapiChats, importUazapiPage } from '../_shared/comm-whatsapp/uazapi-history.ts';
 import { readWhatsAppTransport } from '../_shared/comm-whatsapp/transport.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { authorizeDashboardUser, isServiceRoleRequest } from '../_shared/dashboard-auth.ts';
@@ -12,6 +13,7 @@ import {
   fetchWhapiGroupsPage,
   isInboxWhapiChatId,
   normalizeWhapiChatId,
+  resolveCommWhatsAppCanonicalChatRoute,
   syncWhapiInboxChatMessages,
 } from '../_shared/comm-whatsapp.ts';
 
@@ -104,7 +106,8 @@ Deno.serve(async (req: Request) => {
       ? Math.floor(requestedTimeTo)
       : Math.floor(Date.now() / 1000);
 
-    if ((await readWhatsAppTransport(supabaseAdmin)).provider === 'zapi') {
+    const transport = await readWhatsAppTransport(supabaseAdmin);
+    if (transport.provider === 'zapi') {
       return new Response(JSON.stringify({ error: 'A Z-API não disponibiliza histórico remoto de mensagens. O histórico registrado no CRM continua na conversa.' }), { status: 422, headers: jsonHeaders });
     }
     const settings = await ensureCommWhatsAppSettings(supabaseAdmin);
@@ -113,6 +116,40 @@ Deno.serve(async (req: Request) => {
         status: 403,
         headers: jsonHeaders,
       });
+    }
+
+    if (transport.provider === 'uazapi') {
+      const channel = await ensurePrimaryChannel(supabaseAdmin);
+      const page = await discoverUazapiChats(transport, channel.phone_number, chatOffset,
+        body.mode === 'discover' ? chatCount : Math.min(chatCount, 4));
+      if (body.mode === 'discover') return Response.json({ success: true, ...page }, { headers: jsonHeaders });
+
+      const chats: ChatSyncOutcome[] = [];
+      for (const { externalChatId } of page.chats) {
+        const outcome: ChatSyncOutcome = { externalChatId, imported: 0, updated: 0, discovered: false };
+        try {
+          const route = await resolveCommWhatsAppCanonicalChatRoute(supabaseAdmin, { channelId: channel.id, externalChatId });
+          outcome.discovered = !route.chatId;
+          let offset: number | null = 0;
+          for (let count = 0; offset !== null && count < Math.min(pagesPerChat, 2); count++) {
+            const result = await importUazapiPage(supabaseAdmin, transport, channel, {
+              chatId: externalChatId, offset, limit: Math.min(messagesPerPage, 100), to: timeTo * 1000,
+            });
+            outcome.imported += result.imported;
+            outcome.updated += result.updated;
+            offset = result.nextOffset;
+          }
+        } catch {
+          outcome.error = 'Não foi possível importar esta conversa.';
+        }
+        chats.push(outcome);
+      }
+      return Response.json({
+        success: true, timeTo, chats, processedChats: chats.length, hasMoreChats: page.hasMoreChats,
+        nextChatOffset: page.nextChatOffset, discoveredChats: chats.filter((chat) => chat.discovered).length,
+        importedMessages: chats.reduce((total, chat) => total + chat.imported, 0),
+        updatedMessages: chats.reduce((total, chat) => total + chat.updated, 0),
+      }, { headers: jsonHeaders });
     }
 
     if (!settings.token) {

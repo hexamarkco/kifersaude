@@ -1,4 +1,5 @@
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
+import { trackPageReloadOperation } from '../../../../lib/pageReloadOperations';
 
 type InboxSendQueueOptions = {
   setSendingByChatId: Dispatch<SetStateAction<Record<string, boolean>>>;
@@ -58,6 +59,7 @@ export const useInboxSendQueue = ({ setSendingByChatId }: InboxSendQueueOptions)
       });
 
     sendQueueByChatIdRef.current.set(chatId, next);
+    trackPageReloadOperation(next);
     void next
       .catch((error) => {
         console.error('[WhatsAppInbox] erro na fila de envio', error);

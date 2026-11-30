@@ -1,5 +1,6 @@
 import { beginWhatsAppOperation, finishWhatsAppOperation, readWhatsAppTransport } from '../_shared/comm-whatsapp/transport.ts';
-import { isZapiMessageId } from '../_shared/comm-whatsapp/zapi.ts';
+import { messageProvider, type WhatsAppProvider } from '../_shared/comm-whatsapp/contracts.ts';
+import { handleUazapiCallback } from './uazapi-callback.ts';
 import { handleZapiCallback } from './zapi-callback.ts';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { dispatchPendingAutonomousReply } from '../_shared/ai-autonomous-dispatch.ts';
@@ -214,7 +215,7 @@ async function persistMessageFromWebhook(
   message: Record<string, unknown>,
   eventAction: string,
   patch: WhapiWebhookMessagePatch | null,
-  provider: 'whapi' | 'zapi' = 'whapi',
+  provider: WhatsAppProvider = 'whapi',
 ) {
   const externalChatId = resolveMessageChatId(message);
   if (!externalChatId || !isInboxWhapiChatId(externalChatId)) {
@@ -615,6 +616,10 @@ Deno.serve(async (req: Request) => {
       return await handleZapiCallback(req, supabaseAdmin, channel, (message) =>
         persistMessageFromWebhook(supabaseAdmin, channel, message, 'post', null, 'zapi'));
     }
+    if (requestUrl.searchParams.get('provider') === 'uazapi') {
+      return await handleUazapiCallback(req, supabaseAdmin, channel, (message) =>
+        persistMessageFromWebhook(supabaseAdmin, channel, message, 'post', null, 'uazapi'));
+    }
     const channelSlug = requestUrl.searchParams.get('channel')?.trim() || COMM_WHATSAPP_CHANNEL_SLUG;
     const webhookSecret = getCommWhatsAppWebhookSecret();
 
@@ -681,7 +686,7 @@ Deno.serve(async (req: Request) => {
     if (transport.provider !== 'whapi') {
       if (eventType === 'statuses' && Array.isArray(payload.statuses)) {
         for (const status of payload.statuses) {
-          if (isRecord(status) && !isZapiMessageId(toTrimmedString(status.id))) {
+          if (isRecord(status) && messageProvider(toTrimmedString(status.id)) === 'whapi') {
             await applyMessageStatus(supabaseAdmin, channel.id, status);
           }
         }
@@ -736,7 +741,7 @@ Deno.serve(async (req: Request) => {
 
         const chatId = resolveMessageChatId(item.message);
         const messageAt = unixTimestampToIso(item.message.timestamp);
-        if (!chatId || !isInboxWhapiChatId(chatId) || isZapiMessageId(toTrimmedString(item.message.id)) ||
+        if (!chatId || !isInboxWhapiChatId(chatId) || messageProvider(toTrimmedString(item.message.id)) !== 'whapi' ||
             (transport.revision > 0 && (!messageAt || Date.parse(messageAt) < Date.parse(transport.changedAt)))) {
           skippedMessages += 1;
           continue;
@@ -874,7 +879,7 @@ Deno.serve(async (req: Request) => {
 
     if (eventType === 'statuses' && Array.isArray(payload.statuses)) {
       for (const item of payload.statuses) {
-        if (!isRecord(item) || isZapiMessageId(toTrimmedString(item.id))) continue;
+        if (!isRecord(item) || messageProvider(toTrimmedString(item.id)) !== 'whapi') continue;
 
         const eventKey = buildStatusEventKey(eventAction, item);
         if (await findEventReceipt(supabaseAdmin, eventKey)) continue;

@@ -1131,6 +1131,7 @@ const mediaObjectUrlCache = new Map<string, MediaObjectUrlCacheEntry>();
 const MEDIA_OBJECT_URL_RELEASE_GRACE_MS = 30_000;
 const localMediaPreviewCache = createLocalMediaPreviewCache();
 const mediaObjectUrlFailureCache = createMediaObjectUrlFailureCache();
+const MEDIA_PENDING_RETRY_DELAYS_MS = [3_000, 6_000, 12_000, 18_000, 24_000, 27_000];
 
 const isUnavailableMediaError = (error: unknown) => {
   const candidate = error && typeof error === 'object'
@@ -3151,7 +3152,7 @@ export const commWhatsAppService = {
         throw new Error('Sua sessao expirou. Entre novamente para carregar a midia.');
       }
 
-      const response = await fetch(
+      const fetchMedia = () => fetch(
         `${supabaseFunctionsUrl}/comm-whatsapp-media?mediaId=${encodeURIComponent(mediaId)}`,
         {
           method: 'GET',
@@ -3160,6 +3161,15 @@ export const commWhatsAppService = {
           },
         },
       );
+
+      let response = await fetchMedia();
+      for (const delay of MEDIA_PENDING_RETRY_DELAYS_MS) {
+        if (response.status !== 409) break;
+        const payload = await response.clone().json().catch(() => null);
+        if (payload?.code !== 'media_pending') break;
+        await new Promise<void>((resolve) => window.setTimeout(resolve, delay));
+        response = await fetchMedia();
+      }
 
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));

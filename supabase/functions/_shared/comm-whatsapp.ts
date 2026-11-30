@@ -3853,6 +3853,12 @@ export async function archiveCommWhatsAppMedia(supabaseAdmin: SupabaseClient, pa
   }
 }
 
+export class ProviderMediaNotArchivedError extends Error {
+  constructor() {
+    super('O anexo do provedor de origem ainda não está disponível no histórico.');
+  }
+}
+
 export async function archiveCommWhatsAppMediaFromWhapi(supabaseAdmin: SupabaseClient, params: {
   token: string;
   mediaId?: string | null;
@@ -3876,7 +3882,7 @@ export async function archiveCommWhatsAppMediaFromWhapi(supabaseAdmin: SupabaseC
     }
   }
 
-  if (isProviderMediaId(mediaId)) throw new Error('O anexo do provedor de origem ainda não está disponível no histórico.');
+  if (isProviderMediaId(mediaId)) throw new ProviderMediaNotArchivedError();
   if (!params.token) throw new Error('O arquivo não está no histórico e o provedor de origem não está configurado.');
   const result = await fetchWhapiMediaBlob(params);
   if (mediaId) {

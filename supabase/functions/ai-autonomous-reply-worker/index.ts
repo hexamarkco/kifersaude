@@ -1,4 +1,4 @@
-import { createWhatsAppDispatch, readWhatsAppTransport } from '../_shared/comm-whatsapp/transport.ts';
+import { createWhatsAppDispatch, dispatchWhatsAppText, isWhatsAppDispatchPaused, readWhatsAppTransport } from '../_shared/comm-whatsapp/transport.ts';
 import { getAutonomousFailureAction, getAutonomousRetryDelayMs } from '../_shared/ai-autonomous-reply-failure.ts';
 import { getAiProviderFailure } from '../_shared/ai-provider-http.ts';
 import { generateAttendanceTurn } from '../_shared/autonomous-attendance-v2/generate-turn.ts';
@@ -24,7 +24,6 @@ import {
   readResponsePayload,
   resolveCommWhatsAppCanonicalChatRouteByUuid,
   resolveWhapiOutboundDeliveryStatus,
-  WHAPI_BASE_URL,
   type CommWhatsAppCanonicalChatRoute,
 } from '../_shared/comm-whatsapp.ts';
 import { getMessageContent, type MessageRow } from '../_shared/comm-whatsapp-transcript.ts';
@@ -362,15 +361,7 @@ async function sendAutonomousWhatsAppText(params: {
       if (!await params.beforeSend()) throw turnChanged;
     },
   });
-  const response = await dispatch(`${WHAPI_BASE_URL}/messages/text`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ to: chatId, body: text }),
-  }, AUTONOMOUS_WHAPI_REQUEST_TIMEOUT_MS).catch((error: unknown) => {
+  const response = await dispatchWhatsAppText(dispatch, { chatId, text, token, timeoutMs: AUTONOMOUS_WHAPI_REQUEST_TIMEOUT_MS }).catch((error: unknown) => {
     if (error === turnChanged) return null;
     throw error;
   });
@@ -378,12 +369,12 @@ async function sendAutonomousWhatsAppText(params: {
 
   const payload = await readResponsePayload(response);
   if (!response.ok) {
-    throw new Error(`Whapi retornou erro HTTP ${response.status}. Conferir entrega antes de tentar novamente.`);
+    throw new Error(`O provedor retornou erro HTTP ${response.status}. Conferir entrega antes de tentar novamente.`);
   }
 
   const externalMessageId = extractWhapiMessageId(payload);
   if (!externalMessageId) {
-    throw new Error('Whapi nao retornou o ID da mensagem enviada.');
+    throw new Error('O provedor não retornou o ID da mensagem enviada.');
   }
 
   const deliveryStatus = resolveWhapiOutboundDeliveryStatus(payload, externalMessageId);
@@ -490,6 +481,10 @@ Deno.serve(async (req: Request) => {
         qualification: { ages: confirmed(turn.state, 'beneficiaries')?.map((person) => person.age), city: confirmed(turn.state, 'city'),
           companyPresence: confirmed(turn.state, 'companyPresence') } }), { status: 200, headers: jsonHeaders });
     }
+    if (await isWhatsAppDispatchPaused(supabaseAdmin)) {
+      return Response.json({ success: true, processed: 0, paused: true }, { headers: jsonHeaders });
+    }
+
     const requestedChatId = typeof body.chatId === 'string' && body.chatId.trim() ? body.chatId.trim() : null;
     let nowIso = new Date().toISOString();
     console.log('[ai-autonomous-reply-worker] run iniciado', {

@@ -1,3 +1,4 @@
+import { importUazapiPage } from '../_shared/comm-whatsapp/uazapi-history.ts';
 import { readWhatsAppTransport } from '../_shared/comm-whatsapp/transport.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { authorizeDashboardUser, isServiceRoleRequest } from '../_shared/dashboard-auth.ts';
@@ -94,7 +95,8 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if ((await readWhatsAppTransport(supabaseAdmin)).provider === 'zapi') {
+    const transport = await readWhatsAppTransport(supabaseAdmin);
+    if (transport.provider === 'zapi') {
       return new Response(JSON.stringify({ error: 'A Z-API não disponibiliza histórico remoto de mensagens. O histórico registrado no CRM continua na conversa.' }), { status: 422, headers: jsonHeaders });
     }
     const settings = await ensureCommWhatsAppSettings(supabaseAdmin);
@@ -103,6 +105,16 @@ Deno.serve(async (req: Request) => {
         status: 403,
         headers: jsonHeaders,
       });
+    }
+
+    if (transport.provider === 'uazapi') {
+      const channel = await ensurePrimaryChannel(supabaseAdmin);
+      const timeFrom = Number(body.timeFrom);
+      const result = await importUazapiPage(supabaseAdmin, transport, channel, {
+        offset, limit: Math.min(pageSize, 100), chatId: externalChatId, to: timeTo * 1000,
+        from: Number.isFinite(timeFrom) && timeFrom > 0 ? timeFrom * 1000 : undefined,
+      });
+      return new Response(JSON.stringify({ success: true, ...result, hasMore: result.nextOffset !== null, timeTo }), { headers: jsonHeaders });
     }
 
     if (!settings.token) {

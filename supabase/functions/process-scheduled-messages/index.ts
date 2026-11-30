@@ -1,4 +1,4 @@
-import { createWhatsAppDispatch, readWhatsAppTransport, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
+import { createWhatsAppDispatch, dispatchWhatsAppText, isWhatsAppDispatchPaused, readWhatsAppTransport, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { isServiceRoleRequest } from '../_shared/dashboard-auth.ts';
 import { assertContactPermissionForSend, ContactPermissionBlockedError } from '../_shared/contact-permissions.ts';
@@ -274,12 +274,6 @@ async function sendTextMessage(
   if (!destination.isGroup) await assertContactPermissionForSend(admin, destination.phoneDigits, 'commercial');
   const chatId = destination.chatId;
 
-  const body = {
-    to: chatId,
-    body: msg.text_content ?? '',
-    clientRequestId: `scheduled:${msg.message_id}`,
-  };
-
   const dispatch = await createWhatsAppDispatch(admin, {
     key: `scheduled:${msg.message_id}:${msg.scheduled_at}:${segmentIndex}`,
     phone: destination.phoneDigits,
@@ -288,13 +282,8 @@ async function sendTextMessage(
       if (!destination.isGroup) await assertContactPermissionForSend(admin, destination.phoneDigits, 'commercial');
     },
   });
-  const response = await dispatch(`${WHAPI_BASE_URL}/messages/text`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
+  const response = await dispatchWhatsAppText(dispatch, {
+    chatId, text: msg.text_content ?? '', token, clientRequestId: 'scheduled:' + msg.message_id,
   });
 
   if (!response.ok) {
@@ -369,7 +358,7 @@ async function sendMediaMessage(
   const storagePath = mediaUrl?.startsWith(SCHEDULED_MEDIA_URL_PREFIX)
     ? mediaUrl.slice(SCHEDULED_MEDIA_URL_PREFIX.length)
     : '';
-  if (storagePath && state.provider === 'zapi') {
+  if (storagePath && state.provider !== 'whapi') {
     const { data: blob, error } = await admin.storage.from(SCHEDULED_MEDIA_BUCKET).download(storagePath);
     if (error || !blob || blob.size > 32 * 1024 * 1024) throw new Error('O anexo agendado não está disponível no formato ou tamanho aceito.');
     storedAttachment = blob;
@@ -399,7 +388,7 @@ async function sendMediaMessage(
     form.set('media', storedAttachment, msg.media_file_name || storagePath.split('/').pop() || 'anexo');
     form.set('caption', msg.text_content ?? '');
   }
-  const response = await dispatch(`${WHAPI_BASE_URL}/messages/${state.provider === 'zapi' ? msg.message_type : mediaKind}`, {
+  const response = await dispatch(`${WHAPI_BASE_URL}/messages/${state.provider !== 'whapi' ? msg.message_type : mediaKind}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -451,7 +440,7 @@ async function sendMediaMessage(
     senderPhone: null,
     statusUpdatedAt: null,
     errorMessage: null,
-    mediaId: state.provider === 'zapi' ? extractWhapiMediaId(payload) || null : null,
+    mediaId: state.provider !== 'whapi' ? extractWhapiMediaId(payload) || null : null,
     mediaUrl: msg.media_url ?? null,
     mediaMimeType: msg.media_mime_type ?? null,
     mediaFileName: msg.media_file_name ?? null,
@@ -1008,7 +997,9 @@ Deno.serve(async (req): Promise<Response> => {
       });
     }
 
-    const result = await processBatch(admin, limit);
+    const result = await isWhatsAppDispatchPaused(admin)
+      ? { processed: 0, sent: 0, failed: 0, errors: [], paused: true }
+      : await processBatch(admin, limit);
 
     return new Response(JSON.stringify(result), {
       status: 200,

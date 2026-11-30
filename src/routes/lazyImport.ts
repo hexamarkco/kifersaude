@@ -1,8 +1,10 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { runAfterPageReloadOperations } from '../lib/pageReloadOperations';
 
 const CHUNK_RELOAD_STATE_KEY = 'kifer:chunk-reload-state';
 const CHUNK_RELOAD_WINDOW_MS = 30_000;
 const MAX_CHUNK_RELOADS = 2;
+let chunkReloadStarted = false;
 
 type LazyModule<Props> = {
   default: ComponentType<Props>;
@@ -34,8 +36,9 @@ function readReloadState(): { count: number; startedAt: number } | null {
   }
 }
 
-function shouldReloadForChunkError(): boolean {
+function reloadForChunkError(): boolean {
   if (typeof window === 'undefined') return false;
+  if (chunkReloadStarted) return true;
 
   const now = Date.now();
   const previous = readReloadState();
@@ -53,6 +56,7 @@ function shouldReloadForChunkError(): boolean {
     const url = new URL(window.location.href);
     url.searchParams.set('kifer_chunk_reload', String(now));
     window.location.replace(url.toString());
+    chunkReloadStarted = true;
     return true;
   } catch {
     return false;
@@ -82,7 +86,7 @@ export function lazyWithChunkRecovery<Props>(
       clearReloadQuery();
       return module;
     } catch (error) {
-      if (isDynamicImportError(error) && shouldReloadForChunkError()) {
+      if (isDynamicImportError(error) && await runAfterPageReloadOperations(reloadForChunkError)) {
         await new Promise<never>(() => undefined);
       }
 

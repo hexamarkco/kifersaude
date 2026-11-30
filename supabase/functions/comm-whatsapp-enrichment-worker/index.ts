@@ -1,3 +1,5 @@
+import { runUazapiRecovery } from '../_shared/comm-whatsapp/uazapi-history.ts';
+import { archiveUazapiMedia } from '../_shared/comm-whatsapp/uazapi-media.ts';
 import { archiveZapiMedia } from '../_shared/comm-whatsapp/zapi-media.ts';
 import { isZapiMediaId } from '../_shared/comm-whatsapp/zapi.ts';
 import { readWhatsAppTransport } from '../_shared/comm-whatsapp/transport.ts';
@@ -298,6 +300,10 @@ async function processMediaJob(params: {
   const payload = toRecord(params.job.payload);
   const mediaId = toTrimmedString(payload.media_id);
   if (!mediaId) return;
+  if (payload.provider === 'uazapi') {
+    await archiveUazapiMedia(params.supabaseAdmin, mediaId, payload);
+    return;
+  }
   if (isZapiMediaId(mediaId)) {
     if (payload.provider !== 'zapi') return;
     try {
@@ -329,6 +335,10 @@ async function processJobs(supabaseAdmin: ReturnType<typeof createAdminClient>, 
   }
 
   const channel = await ensurePrimaryChannel(supabaseAdmin);
+  if (state.provider === 'uazapi') {
+    await runUazapiRecovery(supabaseAdmin, state, channel)
+      .catch(() => console.error('[whatsapp-recovery] falha ao verificar conexão ou recuperar mensagens'));
+  }
   const jobs = await claimJobs(supabaseAdmin, limit);
   let completed = 0;
   let failed = 0;

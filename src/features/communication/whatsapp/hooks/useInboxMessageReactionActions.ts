@@ -86,7 +86,7 @@ export const useInboxMessageReactionActions = ({
     const nextEmoji = currentOwnReaction === emoji ? null : emoji;
 
     setOpenReactionPickerMessageId(null);
-    const waitsForConfirmation = message.external_message_id.startsWith('zapi:');
+    const waitsForConfirmation = /^(zapi|uazapi):/.test(message.external_message_id);
     if (!waitsForConfirmation) patchMessageReactionLocally(message, nextEmoji);
 
     try {

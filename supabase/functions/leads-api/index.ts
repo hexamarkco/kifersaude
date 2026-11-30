@@ -1,6 +1,6 @@
 import { normalizeFlowMessageVariations, type FlowMessageVariation } from './domain/message-variations.ts';
 import { resolveMessageVariation } from './domain/resolve-message-variation.ts';
-import { createWhatsAppDispatch, getZapiContactStatus, hasWhatsAppDispatchCredentials, readWhatsAppTransport, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
+import { createWhatsAppDispatch, checkWhatsAppContact, hasWhatsAppDispatchCredentials, isWhatsAppDispatchPaused, readWhatsAppTransport, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.57.4';
@@ -1122,10 +1122,10 @@ const checkWhatsAppExistence = async (supabase: SupabaseClient, telefone?: strin
   }
 
   const state = await readWhatsAppTransport(supabase);
-  if (state.provider === 'zapi') {
-    const outcome = await getZapiContactStatus(digits, state);
+  if (state.provider !== 'whapi') {
+    const outcome = await checkWhatsAppContact(digits, state);
     if (outcome === 'invalid') return { exists: false, chatId: null };
-    if (outcome !== 'valid') throw new TemporaryWhapiError('A Z-API não confirmou o telefone consultado.');
+    if (outcome !== 'valid') throw new TemporaryWhapiError('O provedor não confirmou o telefone consultado.');
     return { exists: true, chatId: `${digits}@s.whatsapp.net` };
   }
 
@@ -1335,7 +1335,7 @@ async function sendWhatsappMessages({
 
   const executionId = crypto.randomUUID();
   for (const [index, content] of messages.entries()) {
-    if (transport.provider === 'zapi') {
+    if (transport.provider !== 'whapi') {
       await sendAutoContactMessage({
         supabase, lead: { telefone: phoneNumber }, contentType: 'text', content,
         operationKey: `manual-automation:${executionId}:${index}`, transport,
@@ -1367,7 +1367,7 @@ async function sendWhatsappMessages({
 const normalizeAutoContactSettings = (settings: any): AutoContactSettings | null => {
   if (!settings || typeof settings !== 'object') return null;
 
-  const rawScheduling = settings.scheduling && typeof settings.scheduling === 'object' ? settings.scheduling : {};
+  const rawScheduling: Record<string, unknown> = settings.scheduling && typeof settings.scheduling === 'object' ? settings.scheduling as Record<string, unknown> : {};
 
   const messageFlow: AutoContactStep[] = Array.isArray(settings.messageFlow)
     ? settings.messageFlow.map((step: any, index: number) => ({
@@ -1695,19 +1695,27 @@ const normalizeAutoContactFlowSettings = (settings: any): AutoContactFlowSetting
     filename: typeof message?.filename === 'string' ? message.filename : '',
   });
 
-  const rawScheduling =
-    settings.scheduling && typeof settings.scheduling === 'object' ? settings.scheduling : {};
-  const rawDailySendLimit = Number((rawScheduling as any).dailySendLimit ?? (settings as any).dailySendLimit);
+  const rawScheduling: Record<string, unknown> =
+    settings.scheduling && typeof settings.scheduling === 'object' ? settings.scheduling as Record<string, unknown> : {};
+  const rawDailySendLimit = Number(rawScheduling.dailySendLimit ?? settings.dailySendLimit);
   const dailySendLimit =
     Number.isFinite(rawDailySendLimit) && rawDailySendLimit > 0 ? rawDailySendLimit : null;
   const scheduling: AutoContactSchedulingSettings = {
-    timezone: typeof (rawScheduling as any).timezone === 'string'
-      ? (rawScheduling as any).timezone
+    timezone: typeof rawScheduling.timezone === 'string'
+      ? rawScheduling.timezone
       : DEFAULT_SCHEDULING.timezone,
-    startHour: DEFAULT_SCHEDULING.startHour,
-    endHour: DEFAULT_SCHEDULING.endHour,
-    allowedWeekdays: DEFAULT_SCHEDULING.allowedWeekdays,
-    skipHolidays: (rawScheduling as any).skipHolidays !== false,
+    startHour: typeof rawScheduling.startHour === 'string'
+      ? rawScheduling.startHour
+      : DEFAULT_SCHEDULING.startHour,
+    endHour: typeof rawScheduling.endHour === 'string'
+      ? rawScheduling.endHour
+      : DEFAULT_SCHEDULING.endHour,
+    allowedWeekdays: Array.isArray(rawScheduling.allowedWeekdays)
+      ? rawScheduling.allowedWeekdays
+          .map((value: unknown) => Number(value))
+          .filter((value: number) => Number.isFinite(value) && value >= 1 && value <= 7)
+      : DEFAULT_SCHEDULING.allowedWeekdays,
+    skipHolidays: rawScheduling.skipHolidays !== false,
     dailySendLimit,
   };
 
@@ -1874,14 +1882,14 @@ const normalizeAutoContactFlowSettings = (settings: any): AutoContactFlowSetting
       const rawFlowDailySendLimit = Number((rawFlowScheduling as any).dailySendLimit);
       const flowScheduling: AutoContactFlowScheduling = {
         startHour:
-          typeof rawFlowScheduling.startHour === 'string' ? rawFlowScheduling.startHour : DEFAULT_SCHEDULING.startHour,
+          typeof rawFlowScheduling.startHour === 'string' ? rawFlowScheduling.startHour : scheduling.startHour,
         endHour:
-          typeof rawFlowScheduling.endHour === 'string' ? rawFlowScheduling.endHour : DEFAULT_SCHEDULING.endHour,
+          typeof rawFlowScheduling.endHour === 'string' ? rawFlowScheduling.endHour : scheduling.endHour,
         allowedWeekdays: Array.isArray(rawFlowScheduling.allowedWeekdays)
           ? rawFlowScheduling.allowedWeekdays
               .map((value: unknown) => Number(value))
               .filter((value: number) => Number.isFinite(value) && value >= 1 && value <= 7)
-          : DEFAULT_SCHEDULING.allowedWeekdays,
+          : scheduling.allowedWeekdays,
         dailySendLimit:
           Number.isFinite(rawFlowDailySendLimit) && rawFlowDailySendLimit > 0
             ? Math.floor(rawFlowDailySendLimit)
@@ -2442,10 +2450,10 @@ async function scheduleFlowJobs({
   const now = new Date();
   const effectiveScheduling: AutoContactSchedulingSettings = {
     ...scheduling,
-    startHour: flow.scheduling?.startHour ?? DEFAULT_SCHEDULING.startHour,
-    endHour: flow.scheduling?.endHour ?? DEFAULT_SCHEDULING.endHour,
+    startHour: flow.scheduling?.startHour ?? scheduling.startHour,
+    endHour: flow.scheduling?.endHour ?? scheduling.endHour,
     allowedWeekdays:
-      flow.scheduling?.allowedWeekdays?.length ? flow.scheduling.allowedWeekdays : DEFAULT_SCHEDULING.allowedWeekdays,
+      flow.scheduling?.allowedWeekdays?.length ? flow.scheduling.allowedWeekdays : scheduling.allowedWeekdays,
     dailySendLimit: flow.scheduling?.dailySendLimit ?? null,
   };
 
@@ -2661,10 +2669,10 @@ async function scheduleNextFlowStep({
 
   const effectiveScheduling: AutoContactSchedulingSettings = {
     ...scheduling,
-    startHour: flow.scheduling?.startHour ?? DEFAULT_SCHEDULING.startHour,
-    endHour: flow.scheduling?.endHour ?? DEFAULT_SCHEDULING.endHour,
+    startHour: flow.scheduling?.startHour ?? scheduling.startHour,
+    endHour: flow.scheduling?.endHour ?? scheduling.endHour,
     allowedWeekdays:
-      flow.scheduling?.allowedWeekdays?.length ? flow.scheduling.allowedWeekdays : DEFAULT_SCHEDULING.allowedWeekdays,
+      flow.scheduling?.allowedWeekdays?.length ? flow.scheduling.allowedWeekdays : scheduling.allowedWeekdays,
     dailySendLimit: flow.scheduling?.dailySendLimit ?? null,
   };
 
@@ -2797,11 +2805,11 @@ async function getDynamicInactivityReactivationIntervalSeconds(
     if (!INACTIVITY_REACTIVATION_FLOW_IDS.has(flow.id) || flow.ativo === false) continue;
     const scheduling: AutoContactSchedulingSettings = {
       ...settings.scheduling,
-      startHour: flow.scheduling?.startHour ?? DEFAULT_SCHEDULING.startHour,
-      endHour: flow.scheduling?.endHour ?? DEFAULT_SCHEDULING.endHour,
+      startHour: flow.scheduling?.startHour ?? settings.scheduling.startHour,
+      endHour: flow.scheduling?.endHour ?? settings.scheduling.endHour,
       allowedWeekdays: flow.scheduling?.allowedWeekdays?.length
         ? flow.scheduling.allowedWeekdays
-        : DEFAULT_SCHEDULING.allowedWeekdays,
+        : settings.scheduling.allowedWeekdays,
       dailySendLimit: flow.scheduling?.dailySendLimit ?? null,
     };
     const dailyLimit = Number(scheduling.dailySendLimit);
@@ -2910,6 +2918,7 @@ async function processFlowJobs({
   leadId?: string;
   cascadeDepth?: number;
 }): Promise<void> {
+  if (await isWhatsAppDispatchPaused(supabase)) return;
   const flowDailyUsageCache = new Map<string, { count: number }>();
   const nowIso = new Date().toISOString();
   const maxCascadeDepth = 5;
@@ -2995,10 +3004,10 @@ async function processFlowJobs({
 
     const effectiveScheduling: AutoContactSchedulingSettings = {
       ...settings.scheduling,
-      startHour: flow.scheduling?.startHour ?? DEFAULT_SCHEDULING.startHour,
-      endHour: flow.scheduling?.endHour ?? DEFAULT_SCHEDULING.endHour,
+      startHour: flow.scheduling?.startHour ?? settings.scheduling.startHour,
+      endHour: flow.scheduling?.endHour ?? settings.scheduling.endHour,
       allowedWeekdays:
-        flow.scheduling?.allowedWeekdays?.length ? flow.scheduling.allowedWeekdays : DEFAULT_SCHEDULING.allowedWeekdays,
+        flow.scheduling?.allowedWeekdays?.length ? flow.scheduling.allowedWeekdays : settings.scheduling.allowedWeekdays,
       dailySendLimit: flow.scheduling?.dailySendLimit ?? null,
     };
     const rawFlowDailySendLimit = Number(effectiveScheduling.dailySendLimit);
@@ -3893,7 +3902,7 @@ async function sendAutoContactMessage({
       body: JSON.stringify(body),
     }, WHAPI_REQUEST_TIMEOUT_MS);
   } catch (error) {
-    if (error instanceof WhatsAppTransportError || transport.provider === 'zapi') throw error;
+    if (error instanceof WhatsAppTransportError || transport.provider !== 'whapi') throw error;
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new TemporaryWhapiError('Tempo esgotado ao enviar mensagem no WhatsApp.');
     }

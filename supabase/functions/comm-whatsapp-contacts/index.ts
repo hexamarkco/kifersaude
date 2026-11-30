@@ -1,4 +1,6 @@
-import { getZapiContactStatus, getZapiCredentials, readWhatsAppTransport, runZapiMutation, withWhatsAppOperation, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
+import { createUazapiAdapter, getUazapiCredentials } from '../_shared/comm-whatsapp/uazapi.ts';
+import { checkWhatsAppContact, verifyConnectedNumber } from '../_shared/comm-whatsapp/transport.ts';
+import { getZapiCredentials, readWhatsAppTransport, runZapiMutation, withWhatsAppOperation, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
 import { createZapiAdapter, zapiPhone, zapiRecord, zapiString } from '../_shared/comm-whatsapp/zapi.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { authorizeDashboardUser } from '../_shared/dashboard-auth.ts';
@@ -174,7 +176,7 @@ async function syncContactsToCache(params: {
   supabaseAdmin: ReturnType<typeof createAdminClient>;
   channelId: string;
   token: string;
-  zapi?: ReturnType<typeof createZapiAdapter>;
+  fetchRemoteContacts?: () => Promise<Record<string, unknown>[]>;
 }) {
   const { count: previousRemoteSavedCount, error: previousCountError } = await params.supabaseAdmin
     .from('comm_whatsapp_phone_contacts_cache')
@@ -184,14 +186,15 @@ async function syncContactsToCache(params: {
     .eq('manual_override', false)
     .not('contact_id', 'like', `${MANUAL_CONTACT_ID_PREFIX}%`)
     .not('contact_id', 'like', 'chat:%')
-    .not('contact_id', 'like', 'zapi-contact:%');
+    .not('contact_id', 'like', 'zapi-contact:%')
+    .not('contact_id', 'like', 'uazapi-contact:%');
 
   if (previousCountError) {
     throw new Error(`Erro ao contar cache de contatos do WhatsApp: ${previousCountError.message}`);
   }
 
-  const fetchedContacts = params.zapi
-    ? await fetchZapiSavedContacts(params.zapi)
+  const fetchedContacts = params.fetchRemoteContacts
+    ? await params.fetchRemoteContacts()
     : await fetchWhapiContacts({ token: params.token });
   const nowIso = getNowIso();
 
@@ -268,7 +271,7 @@ async function syncContactsToCache(params: {
       nextCount: rows.length,
       fetchedCount: fetchedContacts.length,
     });
-  } else if (!params.zapi) {
+  } else if (!params.fetchRemoteContacts) {
     const syncedContactIds = new Set(rows.map((row) => row.contact_id));
 
     const { data: existingIds, error: listError } = await params.supabaseAdmin
@@ -278,7 +281,8 @@ async function syncContactsToCache(params: {
       .eq('manual_override', false)
       .not('contact_id', 'like', `${MANUAL_CONTACT_ID_PREFIX}%`)
       .not('contact_id', 'like', 'chat:%')
-      .not('contact_id', 'like', 'zapi-contact:%');
+      .not('contact_id', 'like', 'zapi-contact:%')
+    .not('contact_id', 'like', 'uazapi-contact:%');
 
     if (listError) {
       throw new Error(`Erro ao listar cache de contatos do WhatsApp: ${listError.message}`);
@@ -545,7 +549,12 @@ Deno.serve(async (req: Request) => {
     const zapiCredentials = transport.provider === 'zapi' ? getZapiCredentials(transport) : null;
     const zapi = zapiCredentials ? createZapiAdapter(zapiCredentials) : undefined;
     if (transport.provider === 'zapi' && !zapi) throw new WhatsAppTransportError('Configure as credenciais da Z-API.');
-    if (!zapi && !settings.token) {
+    const uazapiCredentials = transport.provider === 'uazapi' ? getUazapiCredentials(Deno.env.get) : null;
+    const uazapi = uazapiCredentials && uazapiCredentials.instanceId === transport.instanceId
+      ? createUazapiAdapter(uazapiCredentials) : undefined;
+    if (transport.provider === 'uazapi' && !uazapi) throw new WhatsAppTransportError('Configure as credenciais da Uazapi.');
+    const fetchRemoteContacts = zapi ? () => fetchZapiSavedContacts(zapi) : uazapi?.listSavedContacts;
+    if (transport.provider === 'whapi' && !settings.token) {
       return new Response(JSON.stringify({ error: 'Token da Whapi nao configurado.' }), {
         status: 400,
         headers: jsonHeaders,
@@ -553,13 +562,13 @@ Deno.serve(async (req: Request) => {
     }
 
     const latestSync = await getLatestCacheSync(channel.id, supabaseAdmin);
-    if (body.forceSync === true || isContactCacheStale(latestSync) || (zapi && (!latestSync || latestSync < transport.changedAt))) {
+    if (body.forceSync === true || isContactCacheStale(latestSync) || (fetchRemoteContacts && (!latestSync || latestSync < transport.changedAt))) {
       try {
         await syncContactsToCache({
           supabaseAdmin,
           channelId: channel.id,
           token: settings.token,
-          zapi,
+          fetchRemoteContacts,
         });
       } catch (syncError) {
         console.error('[comm-whatsapp-contacts] sync ignorado, servindo cache existente:', syncError);
@@ -644,11 +653,11 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      const checkedIdentity = zapi
-        ? { exists: await getZapiContactStatus(phoneNumber, transport), phone: phoneNumber, waId: `${phoneNumber}@s.whatsapp.net` }
+      const checkedIdentity = fetchRemoteContacts
+        ? { exists: await checkWhatsAppContact(phoneNumber, transport), phone: phoneNumber, waId: `${phoneNumber}@s.whatsapp.net` }
         : await checkWhapiContactIdentity({ token: settings.token, contactId: phoneNumber });
       if (checkedIdentity.exists === 'unknown') {
-        throw new WhatsAppTransportError('Não foi possível confirmar esse número na Z-API.', false, 503);
+        throw new WhatsAppTransportError('O provedor não confirmou esse número.', false, 503);
       }
       if (checkedIdentity.exists === false || checkedIdentity.exists === 'invalid' || !checkedIdentity.waId) {
         return new Response(JSON.stringify({ error: 'Esse numero nao existe no WhatsApp.' }), {
@@ -659,7 +668,7 @@ Deno.serve(async (req: Request) => {
 
       phoneNumber = checkedIdentity.phone;
       const directChatId = checkedIdentity.waId;
-      const verifiedIdentity = zapi ? null : await resolveVerifiedWhapiDirectIdentity({
+      const verifiedIdentity = fetchRemoteContacts ? null : await resolveVerifiedWhapiDirectIdentity({
         token: settings.token,
         chatId: directChatId,
       }).catch(() => null);
@@ -677,7 +686,7 @@ Deno.serve(async (req: Request) => {
         if (reconcileError) throw new Error(`Erro ao reconciliar identidade WhatsApp: ${reconcileError.message}`);
       }
 
-      if (!savedContactName && !zapi) {
+      if (!savedContactName && !fetchRemoteContacts) {
         const whapiChatName = await fetchWhapiChatName({ token: settings.token, chatId: directChatId }).catch(() => '');
         const isOwnChannelName = channel.connected_user_name && whapiChatName.trim().toLowerCase() === channel.connected_user_name.trim().toLowerCase();
         if (isValidCommWhatsAppDisplayName(whapiChatName) && !isOwnChannelName) {
@@ -768,6 +777,11 @@ Deno.serve(async (req: Request) => {
             }
             return Response.json({ success: true });
           });
+        } else if (uazapi) {
+          await withWhatsAppOperation(supabaseAdmin, transport, async () => {
+            await verifyConnectedNumber(uazapi, channel.phone_number);
+            await uazapi.saveContact(phoneNumber, displayName);
+          });
         } else {
           await withWhatsAppOperation(supabaseAdmin, transport, () =>
             addWhapiContact({ token: settings.token, phone: phoneNumber, name: displayName }));
@@ -787,7 +801,7 @@ Deno.serve(async (req: Request) => {
       });
 
       try {
-        await syncContactsToCache({ supabaseAdmin, channelId: channel.id, token: settings.token, zapi });
+        await syncContactsToCache({ supabaseAdmin, channelId: channel.id, token: settings.token, fetchRemoteContacts });
       } catch {
         console.warn('[comm-whatsapp-contacts] sync apos salvar contato ignorado, servindo cache existente');
       }
@@ -799,7 +813,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === 'renameContact') {
-      if (zapi) throw new WhatsAppTransportError('Renomear na agenda do aparelho não está disponível pela Z-API neste painel.', false, 422);
+      if (fetchRemoteContacts) throw new WhatsAppTransportError('Renomear na agenda do aparelho não está disponível no provedor ativo.', false, 422);
       const phoneNumber = normalizeCommWhatsAppPhone(body.phoneNumber);
       const displayName = toTrimmedString(body.displayName);
 
@@ -835,7 +849,7 @@ Deno.serve(async (req: Request) => {
       });
 
       try {
-        await syncContactsToCache({ supabaseAdmin, channelId: channel.id, token: settings.token, zapi });
+        await syncContactsToCache({ supabaseAdmin, channelId: channel.id, token: settings.token, fetchRemoteContacts });
       } catch {
         console.warn('[comm-whatsapp-contacts] sync apos renomear contato ignorado, servindo cache existente');
       }

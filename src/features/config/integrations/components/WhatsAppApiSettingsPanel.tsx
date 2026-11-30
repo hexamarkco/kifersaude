@@ -1,4 +1,4 @@
-import { Text, Heading, TextLink } from '../../../../design-system';
+import { Text, Heading, Image, TextLink } from '../../../../design-system';
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Copy,
@@ -33,9 +33,11 @@ import {
   loadWhatsAppChannelState,
   type ChannelAdminState,
   type WhatsAppProvider,
+  type WhatsAppAdminAction,
+  type WhatsAppAdminOptions,
 } from "../data/integrationsApi";
 
-const providerNames = { whapi: "WHAPI Cloud", zapi: "Z-API" } as const;
+const providerNames = { whapi: "WHAPI Cloud", zapi: "Z-API", uazapi: "Uazapi" } as const;
 
 type MessageState = { type: "success" | "error"; text: string } | null;
 const formatDiagnosticDate = (value: string) => new Intl.DateTimeFormat("pt-BR", {
@@ -55,6 +57,9 @@ export default function WhatsAppApiSettingsPanel() {
   const [changingProvider, setChangingProvider] = useState(false);
   const [transferPending, setTransferPending] = useState(false);
   const [transport, setTransport] = useState<ChannelAdminState["transport"]>();
+  const [managingConnection, setManagingConnection] = useState(false);
+  const [pairing, setPairing] = useState<ChannelAdminState["pairing"]>();
+  const [disconnectConfirmation, setDisconnectConfirmation] = useState(false);
   const [selection, setSelection] = useState<WhatsAppProvider>();
   const selectedProvider = selection ?? transport?.activeProvider;
   const provider = selectedProvider ? transport?.providers[selectedProvider] : undefined;
@@ -80,14 +85,15 @@ export default function WhatsAppApiSettingsPanel() {
   const channelStateRequestIdRef = useRef(0);
 
   const loadChannelState = useCallback(async (
-    action: "getConfig" | "refreshHealth" | "switchProvider",
-    options?: { provider?: WhatsAppProvider; revision?: number; transferPending?: boolean },
+    action: WhatsAppAdminAction,
+    options?: WhatsAppAdminOptions,
   ) => {
     const requestId = ++channelStateRequestIdRef.current;
     const payload = await loadWhatsAppChannelState(action, options);
     if (requestId !== channelStateRequestIdRef.current) return false;
 
     setTransport(payload.transport);
+    setPairing(payload.pairing);
     setTokenConfigured(payload.config?.tokenConfigured === true);
     setWebhookUrl(payload.config?.webhookUrl?.trim() || "");
     setWebhookAuthentication(
@@ -253,6 +259,22 @@ export default function WhatsAppApiSettingsPanel() {
     }
   };
 
+  const handleUazapiAction = async (
+    action: "connectUazapi" | "disconnectUazapi" | "recoverHistory",
+    pairWithChannelPhone = false,
+  ) => {
+    if (!transport) return;
+    setManagingConnection(true);
+    setDisconnectConfirmation(false);
+    try {
+      await loadChannelState(action, { revision: transport.revision, pairWithChannelPhone });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível concluir a ação.");
+    } finally {
+      setManagingConnection(false);
+    }
+  };
+
   const handleCopyWebhook = async () => {
     if (!webhookUrl) return;
 
@@ -332,7 +354,7 @@ export default function WhatsAppApiSettingsPanel() {
           <div className="space-y-3">
             <Heading level={3}>Provedor de WhatsApp</Heading>
             <Text className="text-sm text-[var(--text-secondary)]">
-              {transport ? `Ativo no canal principal · ${providerNames[transport.activeProvider]}` : "Provedor ativo ainda não confirmado."}
+              {transport ? `Ativo no canal principal · ${providerNames[transport.activeProvider] ?? "Provedor não reconhecido"}` : "Provedor ativo ainda não confirmado."}
             </Text>
             {(transport?.uncertainAttempts ?? 0) > 0 && (
               <Alert tone="warning">Há {transport?.uncertainAttempts} envio(s) sem confirmação. Confira as conversas com o suporte antes de tentar de novo.</Alert>
@@ -341,13 +363,17 @@ export default function WhatsAppApiSettingsPanel() {
               aria-label="Provedor de WhatsApp"
               value={selectedProvider ?? ""}
               onChange={(event) => {
-                setSelection(event.target.value === "zapi" ? "zapi" : "whapi");
+                const value = event.target.value;
+                if (value === "whapi" || value === "zapi" || value === "uazapi") setSelection(value);
+                setPairing(undefined);
+                setDisconnectConfirmation(false);
                 setTransferPending(false);
               }}
-              disabled={!transport || refreshingHealth || changingProvider}
+              disabled={!transport || refreshingHealth || changingProvider || managingConnection}
               options={[
                 { value: "whapi", label: providerNames.whapi },
                 { value: "zapi", label: providerNames.zapi },
+                ...(transport?.providers.uazapi ? [{ value: "uazapi", label: providerNames.uazapi }] : []),
               ]}
             />
             {provider && (
@@ -358,13 +384,17 @@ export default function WhatsAppApiSettingsPanel() {
                   {provider.phone ? ` · ${provider.phone}` : ""}
                 </Text>
                 {provider.checkedAt && <Text>Última verificação em {formatDiagnosticDate(provider.checkedAt)}.</Text>}
+                {provider.capabilities?.remoteHistory === false && <Text>O histórico já recebido continua no CRM. Este provedor não oferece importação de mensagens anteriores.</Text>}
+                {provider.capabilities?.remoteHistory && !provider.capabilities.recoveryAfterReconnect && <Text>Use a sincronização manual após uma queda de conexão.</Text>}
+                {provider.capabilities?.forward === false && <Text>Encaminhar pelo WhatsApp está indisponível com este provedor.</Text>}
+                {provider.capabilities?.star === false && <Text>Marcar mensagens com estrela está indisponível com este provedor.</Text>}
                 {provider.error && <Alert tone="warning">{provider.error}</Alert>}
-                {selectedProvider === "zapi" && (
+                {selectedProvider !== "whapi" && (
                   <>
                     <Text>
                       {provider.lastWebhookAt
                         ? `Última atualização recebida em ${formatDiagnosticDate(provider.lastWebhookAt)}.`
-                        : "O recebimento ainda não foi confirmado. Configure os webhooks no painel da Z-API."}
+                        : "O recebimento ainda não foi confirmado. Configure os webhooks no painel do provedor."}
                     </Text>
                     {provider.lastInboundAt && <Text>Última mensagem recebida em {formatDiagnosticDate(provider.lastInboundAt)}.</Text>}
                     <details>
@@ -372,19 +402,51 @@ export default function WhatsAppApiSettingsPanel() {
                       <Text className="mt-2">
                         Use o endereço abaixo para os eventos de recebimento, envio, status e conexão. Acrescente o parâmetro <code>secret</code> com a chave cadastrada no servidor.
                       </Text>
-                      <Input readOnly value={provider.webhookUrl ?? ""} aria-label="Endereço base do webhook da Z-API" />
+                      <Input readOnly value={provider.webhookUrl ?? ""} aria-label="Endereço base do webhook do provedor" />
                       {!provider.webhookConfigured && <Text>Chave de recebimento ausente no servidor.</Text>}
                     </details>
                   </>
                 )}
               </div>
             )}
+            {selectedProvider === "uazapi" && provider && (
+              <div className="space-y-2">
+                {provider.webhookVerified === false && <Alert tone="warning">O endereço ou os eventos do webhook precisam de revisão no painel da Uazapi.</Alert>}
+                {provider.webhookVerified === true && <Text>Endereço e eventos do webhook verificados.</Text>}
+                {provider.recoveryStatus === "offline" && <Alert tone="warning">Envios pausados até confirmar a reconexão.</Alert>}
+                {provider.recoveryStatus === "recovering" && <Text>Importando o histórico disponível. Os envios aguardam a conclusão desta etapa.</Text>}
+                {provider.outageStartedAt && <Text>Início da janela de recuperação em {formatDiagnosticDate(provider.outageStartedAt)}.</Text>}
+                {provider.recoveredConnectionAt && <Text>Fim da janela em {formatDiagnosticDate(provider.recoveredConnectionAt)}.</Text>}
+                {provider.lastRecoveryAt && <Text>Última importação em {formatDiagnosticDate(provider.lastRecoveryAt)}. O WhatsApp pode disponibilizar apenas parte das mensagens.</Text>}
+                {pairing?.qr && <Image className="max-w-full w-48" src={pairing.qr} alt="QR Code para conectar o WhatsApp" />}
+                {pairing?.pairCode && <Text>Código de pareamento {pairing.pairCode}</Text>}
+                <div className="flex flex-wrap gap-2">
+                  {provider.connected !== true && (
+                    <>
+                      <Button variant="secondary" onClick={() => handleUazapiAction("connectUazapi")} disabled={!provider.configured || managingConnection || changingProvider || refreshingHealth}>Reconectar ou gerar QR Code</Button>
+                      <Button variant="secondary" onClick={() => handleUazapiAction("connectUazapi", true)} disabled={!provider.configured || managingConnection || changingProvider || refreshingHealth}>Gerar código de pareamento</Button>
+                    </>
+                  )}
+                  {provider.connected === true && <Button variant="secondary" onClick={() => setDisconnectConfirmation(true)} disabled={managingConnection || changingProvider || refreshingHealth}>Desconectar</Button>}
+                  {transport?.activeProvider === "uazapi" && <Button variant="secondary" onClick={() => handleUazapiAction("recoverHistory")} disabled={provider.connected !== true || provider.recoveryStatus === "recovering" || managingConnection || changingProvider || refreshingHealth}>Importar últimas 24 horas</Button>}
+                </div>
+                {disconnectConfirmation && (
+                  <div className="space-y-2">
+                    <Text>Desconectar remove o vínculo com o aparelho. Será preciso parear o WhatsApp novamente para voltar a enviar.</Text>
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="secondary" onClick={() => setDisconnectConfirmation(false)}>Cancelar</Button>
+                      <Button onClick={() => handleUazapiAction("disconnectUazapi")}>Confirmar desconexão</Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={handleVerifyProvider} loading={refreshingHealth} disabled={!selectedProvider || changingProvider}>
+              <Button variant="secondary" onClick={handleVerifyProvider} loading={refreshingHealth} disabled={!selectedProvider || changingProvider || managingConnection}>
                 Testar conexão
               </Button>
               {transport && selectedProvider && selectedProvider !== transport.activeProvider && (
-                <Button onClick={handleSwitchProvider} loading={changingProvider} disabled={refreshingHealth || !provider?.configured}>
+                <Button onClick={handleSwitchProvider} loading={changingProvider} disabled={refreshingHealth || managingConnection || !provider?.configured}>
                   Ativar {providerNames[selectedProvider]}
                 </Button>
               )}
@@ -392,13 +454,13 @@ export default function WhatsAppApiSettingsPanel() {
             {transport && selectedProvider !== transport.activeProvider && (
               <div className="space-y-2">
                 <Text className="text-sm text-[var(--text-muted)]">
-                  A troca exige o mesmo número do canal principal e aguarda as tentativas em andamento.
+                  A troca exige o mesmo número do canal principal e aguarda os envios em andamento. As filas ficam no CRM e usam o provedor ativo quando chegar a hora de enviar.
                 </Text>
                 <Switch
                   checked={transferPending}
                   disabled={changingProvider}
                   onChange={(event) => setTransferPending(event.target.checked)}
-                  label="Na contingência, autorizar a continuidade dos trabalhos pendentes. Os envios sem confirmação ficam retidos para revisão."
+                  label="Se houver envios anteriores sem confirmação, permitir a troca e mantê-los retidos para revisão."
                 />
               </div>
             )}
@@ -440,7 +502,7 @@ export default function WhatsAppApiSettingsPanel() {
               </Text>
             </div>
           </Alert>
-          {transport?.activeProvider !== "zapi" && <details className="kds-automation-global-settings lg:col-span-2">
+          {(transport?.activeProvider === "whapi" || !transport) && <details className="kds-automation-global-settings lg:col-span-2">
             <DisclosureTrigger>API e diagnóstico de recebimento</DisclosureTrigger>
             <details className="group">
               <summary className="cursor-pointer text-sm font-medium text-[var(--text-secondary)]">

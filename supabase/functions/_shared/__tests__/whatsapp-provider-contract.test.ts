@@ -99,7 +99,7 @@ describe('transport contracts', () => {
       data: result ? { state: 'recorded', result } : { state: 'started', id: 'attempt-1' }, error: null,
     }));
     const update = vi.fn((patch: { result?: object }) => ({
-      eq: async () => { result = patch.result ?? null; return { error: null }; },
+      eq: () => ({ is: async () => { if (!result) result = patch.result ?? null; return { error: null }; } }),
     }));
     const admin = { rpc, from: () => ({ update }) } as unknown as Parameters<typeof createWhatsAppDispatch>[0];
     const fetcher = vi.fn(async (request: string) => {

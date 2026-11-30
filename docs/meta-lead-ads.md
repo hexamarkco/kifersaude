@@ -198,8 +198,10 @@ da regra e, quando disponível, o usuário autenticado. Chamadas sem usuário
 recebem uma origem técnica. O histórico anterior referencia a linha original,
 em vez de atribuir a movimentação a um responsável cadastrado.
 
-A primeira entrada em Aguardando cotação, Proposta Enviada, Decisão,
-Contratação ou Convertido registra qualificação. Entrar em Convertido registra
+A primeira entrada em Proposta Enviada registra a qualificação, pois essa etapa
+confirma o envio manual da cotação. Saltos diretos para Decisão, Contratação ou
+Convertido também qualificam. Aguardando cotação é uma triagem que ainda pode
+terminar em perda sem gerar sinal. Entrar em Convertido registra
 conversão comercial. A fila de conversão espera um vínculo contratual inequívoco.
 Um contrato direto ou de um membro ativo da mesma oportunidade precisa ter sido
 criado depois da atribuição. Falta ou ambiguidade de contrato aparece no painel.

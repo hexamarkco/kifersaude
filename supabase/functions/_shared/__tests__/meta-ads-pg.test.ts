@@ -125,17 +125,17 @@ async function funnelImport(index = 1, traffic = 'paid', phone = `1202555010${in
   return { leadId, attr, leadgenId };
 }
 
-it('captures the first quotation exactly once and separates hiring, conversion, loss and reactivation', async () => {
+it('qualifies only after a proposal or a later stage and separates hiring, conversion, loss and reactivation', async () => {
   const { leadId } = await funnelImport();
-  for (const stage of ['contact','attendance'] as const) {
+  for (const stage of ['contact','attendance','quote','lost','reactivation','quote'] as const) {
     await changeStage(leadId,stage); await reconcileFunnel();
     expect(await funnelKinds()).toEqual([]);
   }
-  for (const stage of ['quote','proposal','decision','contracting','lost','reactivation','quote','contracting'] as const) {
+  for (const stage of ['proposal','decision','contracting','lost','reactivation','quote','contracting'] as const) {
     await changeStage(leadId,stage); await reconcileFunnel();
     expect(await funnelKinds()).toEqual(['qualified_lead']);
   }
-  expect(await value<string>('SELECT stage_id AS value FROM meta_commercial_reviews WHERE funnel_kind=$1',['qualified_lead'])).toBe(stages.quote);
+  expect(await value<string>('SELECT stage_id AS value FROM meta_commercial_reviews WHERE funnel_kind=$1',['qualified_lead'])).toBe(stages.proposal);
   await changeStage(leadId,'converted'); await reconcileFunnel();
   expect(await funnelKinds()).toEqual(['qualified_lead']);
   expect(await value<string>("SELECT kind AS value FROM meta_conversion_events LIMIT 1")).toBe('qualified_lead');
@@ -152,7 +152,7 @@ it('handles direct jumps and mixed bulk writes for seven forms without using pla
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[admin]);
   await db.query(`UPDATE leads SET status_id=CASE id WHEN $1 THEN $2::uuid WHEN $3 THEN $4::uuid
     WHEN $5 THEN $6::uuid ELSE $7::uuid END WHERE id=ANY($8::uuid[])`,
-  [leads[0].leadId,stages.quote,leads[1].leadId,stages.decision,leads[2].leadId,stages.contracting,stages.lost,leads.slice(0,4).map((item) => item.leadId)]);
+  [leads[0].leadId,stages.proposal,leads[1].leadId,stages.decision,leads[2].leadId,stages.contracting,stages.lost,leads.slice(0,4).map((item) => item.leadId)]);
   await db.query('COMMIT');
   await reconcileFunnel();
   expect(await funnelKinds()).toEqual(['qualified_lead','qualified_lead','qualified_lead']);
@@ -170,12 +170,12 @@ it('requires trusted historical time, preserves original attribution and exclude
   const repeat = await funnelImport(2,'paid','12025550101');
   const organic = await funnelImport(3,'organic');
   const unknown = await funnelImport(4,'unknown');
-  await db.query('UPDATE leads SET status_id=$1 WHERE id=ANY($2::uuid[])',[stages.quote,[organic.leadId,unknown.leadId]]);
+  await db.query('UPDATE leads SET status_id=$1 WHERE id=ANY($2::uuid[])',[stages.proposal,[organic.leadId,unknown.leadId]]);
   await db.exec('BEGIN; ALTER TABLE leads DISABLE TRIGGER meta_capture_funnel_stage;');
-  await changeStage(original.leadId!,'quote');
+  await changeStage(original.leadId!,'proposal');
   await db.exec('ALTER TABLE leads ENABLE TRIGGER meta_capture_funnel_stage; COMMIT;');
   await reconcileFunnel(); expect(await funnelKinds()).toEqual([]);
-  await db.query("INSERT INTO lead_status_history(lead_id,status_anterior,status_novo,created_at) VALUES ($1,'attendance','quote',clock_timestamp())",[original.leadId]);
+  await db.query("INSERT INTO lead_status_history(lead_id,status_anterior,status_novo,created_at) VALUES ($1,'quote','proposal',clock_timestamp())",[original.leadId]);
   expect(await scalar('meta_funnel_dry_run')).toMatchObject({
     eligible: 1, qualified: 1, converted: 0, inWindow: 1, outsideWindow: 0,
     attributionIssues: { EXISTING_CONTACT: 1, NOT_PAID: 2 },
@@ -187,13 +187,13 @@ it('requires trusted historical time, preserves original attribution and exclude
   expect(await value<boolean>('SELECT matched_existing AS value FROM meta_lead_attributions WHERE id=$1',[repeat.attr])).toBe(true);
   expect(await value<boolean>('SELECT e.occurred_at=h.created_at AS value FROM meta_conversion_events e JOIN meta_commercial_reviews r ON r.id=e.review_id JOIN lead_status_history h ON h.id=r.history_id')).toBe(true);
   expect(await scalar('meta_funnel_correct',[admin,original.attr,'qualified_lead','Registro sintético incorreto'])).toBe(true);
-  await changeStage(original.leadId!,'lost'); await changeStage(original.leadId!,'quote'); await reconcileFunnel();
+  await changeStage(original.leadId!,'lost'); await changeStage(original.leadId!,'proposal'); await reconcileFunnel();
   expect(await value<string>('SELECT status AS value FROM meta_conversion_events')).toBe('dead');
 });
 
 it('claims only globally authorized events, retries the same ID and requires a positive Graph acknowledgment', async () => {
   const { leadId } = await funnelImport();
-  await changeStage(leadId!,'quote'); await reconcileFunnel();
+  await changeStage(leadId!,'proposal'); await reconcileFunnel();
   const approval: CapiApproval = {
     enabled: true,complianceApproved: true,authorizationReference: 'synthetic-approval-v1',
     datasetId: '777777777777777',qualifiedEvent: 'QualifiedLead',contractEvent: 'ConvertedLead',token: 'synthetic-token',

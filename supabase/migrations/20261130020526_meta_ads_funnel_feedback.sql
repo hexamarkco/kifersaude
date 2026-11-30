@@ -8,7 +8,6 @@ CREATE TABLE public.meta_funnel_stages (
   rule_version text NOT NULL DEFAULT 'crm-funnel-v1' CHECK (length(rule_version) BETWEEN 1 AND 64)
 );
 INSERT INTO public.meta_funnel_stages(stage_id,milestone) VALUES
-  ('85251243-f0bf-4b03-a020-12eecdacf258','qualified'),
   ('3f83fc0a-40da-482d-a362-4a9af96a570d','qualified'),
   ('92ca736c-5bc9-48af-bf01-589c836122e2','qualified'),
   ('97c1b01f-505f-43d0-8171-3fa970b7beb5','qualified'),

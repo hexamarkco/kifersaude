@@ -115,7 +115,7 @@ export function MetaFunnelSummary() {
   const paused = report?.capiBlockReason === 'GLOBALLY_PAUSED';
   return (
     <Card className="space-y-4" aria-label="Resultado comercial do Meta Ads">
-      <SectionHeader title="Resultado comercial do Meta Ads" description="Acompanhe o avanço dos contatos pelo funil e a entrega dos sinais à Meta." descriptionPlacement="visible" />
+      <SectionHeader title="Resultado comercial do Meta Ads" description="A qualificação começa em Proposta Enviada. Confira os resultados do funil e a entrega à Meta." descriptionPlacement="visible" />
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
         event.preventDefault();
         setCorrection(null);

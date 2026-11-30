@@ -150,7 +150,7 @@ export function MetaFunnelSummary() {
         <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {facts(report).map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="font-semibold">{value}</dd></div>)}
         </dl>
-        <Text tone="muted">As taxas usam os formulários pagos recebidos no CRM. O período corresponde à data do formulário e inclui a evolução comercial posterior.</Text>
+        <Text tone="muted">As taxas usam os formulários pagos recebidos no CRM. O período segue a data do formulário. Perdido e Reativação contam como desqualificados no estágio atual. Quem já recebeu cotação continua no histórico de qualificados.</Text>
         <SectionHeader title="Eventos comerciais" />
         <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[

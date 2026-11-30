@@ -424,6 +424,34 @@ test('não repete falha permanente ao listar agendamentos', async () => {
   mocks.query.range.mockResolvedValue({ data: [], error: null });
 });
 
+test('carrega o anexo automaticamente quando o arquivamento fica pronto', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalCreateObjectUrl = URL.createObjectURL;
+  let fetchCalls = 0;
+  globalThis.fetch = vi.fn(async () => {
+    fetchCalls += 1;
+    return fetchCalls <= 6
+      ? Response.json({ code: 'media_pending', error: 'Preparando anexo' }, { status: 409 })
+      : new Response(new Blob(['anexo arquivado'], { type: 'image/jpeg' }));
+  });
+  URL.createObjectURL = () => 'blob:archived-attachment';
+  vi.useFakeTimers();
+
+  try {
+    const first = commWhatsAppService.resolveMediaObjectUrl({ mediaId: 'pending-media-cache-contract' });
+    const second = commWhatsAppService.resolveMediaObjectUrl({ mediaId: 'pending-media-cache-contract' });
+    await vi.advanceTimersByTimeAsync(63_000);
+    assert.equal(fetchCalls, 6);
+    await vi.advanceTimersByTimeAsync(27_000);
+    assert.deepEqual(await Promise.all([first, second]), ['blob:archived-attachment', 'blob:archived-attachment']);
+    assert.equal(fetchCalls, 7);
+  } finally {
+    vi.useRealTimers();
+    globalThis.fetch = originalFetch;
+    URL.createObjectURL = originalCreateObjectUrl;
+  }
+});
+
 test('não repete a busca de uma mídia ausente e permite retry explícito', async () => {
   const mediaId = 'missing-media-cache-contract';
   let fetchCalls = 0;

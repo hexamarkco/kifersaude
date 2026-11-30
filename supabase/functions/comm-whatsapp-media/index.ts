@@ -1,7 +1,6 @@
-// @ts-expect-error Deno npm import
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { authorizeDashboardUser } from '../_shared/dashboard-auth.ts';
-import { cacheCommWhatsAppMedia, COMM_WHATSAPP_MODULE, ensureCommWhatsAppSettings } from '../_shared/comm-whatsapp.ts';
+import { cacheCommWhatsAppMedia, COMM_WHATSAPP_MODULE, ensureCommWhatsAppSettings, ProviderMediaNotArchivedError } from '../_shared/comm-whatsapp.ts';
 
 declare const Deno: {
   env: {
@@ -89,12 +88,12 @@ Deno.serve(async (req: Request) => {
 
     const { data: messageRows } = await supabaseAdmin
       .from('comm_whatsapp_messages')
-      .select('media_url, media_mime_type, media_file_name')
+      .select('media_url, media_mime_type, media_file_name, created_at')
       .eq('media_id', mediaId)
       .limit(1);
     const message = Array.isArray(messageRows) ? messageRows[0] : null;
 
-    const media = await cacheCommWhatsAppMedia(supabaseAdmin, {
+    const loadMedia = () => cacheCommWhatsAppMedia(supabaseAdmin, {
       token: settings.token,
       mediaId,
       mediaUrl: typeof message?.media_url === 'string' ? message.media_url : null,
@@ -106,6 +105,33 @@ Deno.serve(async (req: Request) => {
       keepDownloadedMediaOnArchiveError: true,
       onArchiveError: (error) => console.error('[comm-whatsapp-media] falha ao arquivar; entregando mídia desta vez', error),
     });
+
+    let media: Awaited<ReturnType<typeof loadMedia>>;
+    try {
+      media = await loadMedia();
+    } catch (error) {
+      if (!(error instanceof ProviderMediaNotArchivedError) || !message) throw error;
+      const provider = mediaId.startsWith('uazapi-') ? 'uazapi' : 'zapi';
+      const { data: job, error: jobError } = await supabaseAdmin
+        .from('comm_whatsapp_enrichment_jobs')
+        .select('status')
+        .eq('dedupe_key', provider + '-media:' + mediaId)
+        .maybeSingle();
+      if (jobError) throw new Error('Não foi possível verificar o preparo do anexo.');
+      const recentlyReceived = Date.now() - Date.parse(message.created_at) < 60_000;
+      if (job?.status === 'queued' || job?.status === 'processing' || job?.status === 'retrying' || (!job && recentlyReceived)) {
+        return new Response(JSON.stringify({
+          code: 'media_pending',
+          error: 'O anexo ainda está sendo preparado. Tente novamente em instantes.',
+        }), {
+          status: 409,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+        });
+      }
+      if (job?.status !== 'completed') throw error;
+      // The worker may have archived the file after the first Storage lookup.
+      media = await loadMedia();
+    }
 
     const headers = new Headers(corsHeaders);
     headers.set('Content-Type', media.mimeType);

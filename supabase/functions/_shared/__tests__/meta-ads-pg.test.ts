@@ -77,7 +77,7 @@ beforeAll(async () => {
     INSERT INTO public.lead_responsaveis VALUES('${responsible}','Luiza','Luiza',true);
     INSERT INTO public.lead_status_config VALUES('${status}','Novo',true,true,0);`);
   await db.exec(readFileSync(resolve('supabase/migrations/20261126141000_meta_ads_stable_default_ids.sql'),'utf8'));
-  await db.exec(readFileSync(resolve('supabase/migrations/20261130020526_meta_ads_funnel_feedback.sql'),'utf8'));
+  await db.exec(readFileSync(resolve('supabase/migrations/20261130044006_meta_ads_funnel_feedback.sql'),'utf8'));
   for (const [name, stageId] of Object.entries(stages)) {
     await db.query('INSERT INTO lead_status_config VALUES($1,$2,true,false,10)', [stageId,name]);
     await db.query('INSERT INTO private.lead_status_aliases VALUES($1,$2)', [name,stageId]);

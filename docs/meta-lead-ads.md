@@ -189,7 +189,7 @@ Dimensionar frequência/concurrency pelo volume; o painel não dispara o worker.
 
 ## Autorização e operação da CAPI
 
-A migration `20261130020526_meta_ads_funnel_feedback.sql` registra os marcos do
+A migration `20261130044006_meta_ads_funnel_feedback.sql` registra os marcos do
 funil mesmo com o transporte desabilitado. O trigger observa `leads.status_id`,
 que é gravado pelo Kanban, edição individual, lote, MCP, Leads API e RPC de
 atendimento autônomo. O trigger do WhatsApp e o webhook da Meta continuam no

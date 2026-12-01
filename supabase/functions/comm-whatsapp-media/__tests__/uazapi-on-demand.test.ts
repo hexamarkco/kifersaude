@@ -10,7 +10,7 @@ async function setup(options: { failure?: 'download' | 'upload'; wrongMessage?: 
   vi.stubGlobal('crypto', webcrypto);
   const credentials: Record<string, string> = {
     UAZAPI_BASE_URL: 'https://uazapi.example',
-    UAZAPI_INSTANCE_TOKEN: 'test-instance-token',
+    UAZAPI_INSTANCE_TOKEN: webcrypto.randomUUID(),
     UAZAPI_INSTANCE_ID: 'instance',
   };
   vi.stubGlobal('Deno', { env: { get: (key: string) => credentials[key] } });

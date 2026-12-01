@@ -237,10 +237,8 @@ a precisão. [Guia de implementação da Meta](https://developers.facebook.com/d
    [LGPD, arts. 6º, 7º, 9º e 11](https://planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)
 3. Confirmar os nomes dos eventos e a linha de base do funil no dataset. A Meta
    permite nomes definidos pelo anunciante e orienta também transmitir um evento
-   de entrada do CRM para todos os formulários importados. Conferir explicitamente
-   se a fonte já recebe a entrada do CRM. Se a entrada estiver ausente e a Meta
-   exigir esse sinal adicional, sua implementação e autorização devem preceder
-   a ativação para otimização. `QualifiedLead` e `ConvertedLead` são referências
+   de entrada do CRM para os formulários importados. Validar o recebimento de
+   Lead no dataset antes de usar a otimização. `QualifiedLead` e `ConvertedLead` são referências
    de configuração até a aprovação desse dataset.
    [Guia CRM da Meta](https://developers.facebook.com/documentation/ads-commerce/conversions-api/conversion-leads-integration/crm-integration/3-implementing-the-crm-integration)
 4. No conjunto de anúncios, verificar **Local da conversão → Formulários
@@ -263,6 +261,13 @@ Uma substituição de conta, dataset ou mapeamento exige nova referência. Revog
 a referência antiga registra `revoked_at` e impede novos claims. A pausa
 administrativa no painel registra ator e hora em `meta_capi_pause_audit`. Uma
 requisição já iniciada pode terminar enquanto a pausa entra em vigor.
+
+O evento inicial usa o nome reservado `Lead` e a hora real da importação.
+A fila recebe uma entrada por formulário pago válido, inclusive se o formulário
+identificou um contato que já existia. A entrega exige `initial_lead_approved=true`
+na autorização do dataset. Essa autorização também exige o ID da campanha.
+A fila só libera e valida eventos da campanha autorizada. Os nomes reservados para qualificação e contratação
+devem ser distintos entre si e de `Lead`.
 
 Provisionar no servidor `META_CAPI_ACCESS_TOKEN`, `META_CAPI_DATASET_ID`,
 `META_CAPI_QUALIFIED_EVENT`, `META_CAPI_CONTRACT_EVENT` e

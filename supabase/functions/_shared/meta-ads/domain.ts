@@ -89,7 +89,7 @@ export function mapGraphLead(payload: unknown, receipt: Receipt, config: MetaCon
 }
 
 export type Conversion = {
-  event_id: string; leadgen_id: string; kind: 'qualified_lead' | 'contract_completed';
+  event_id: string; leadgen_id: string; kind: 'initial_lead' | 'qualified_lead' | 'contract_completed';
   occurred_at: string; meta_created_at: string; event_name: string; dataset_id: string;
   lock_token: string; attempts: number;
   approval_reference: string;
@@ -106,15 +106,18 @@ export function capiConfigurationIssue(approval: CapiApproval): string | null {
   if (!approval.token.trim()) return 'TOKEN_MISSING';
   if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(approval.qualifiedEvent) ||
     !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(approval.contractEvent) ||
-    approval.qualifiedEvent === approval.contractEvent) return 'EVENT_MAPPING_INVALID';
+    new Set(['lead', approval.qualifiedEvent.toLowerCase(), approval.contractEvent.toLowerCase()]).size !== 3) return 'EVENT_MAPPING_INVALID';
   return null;
 }
 export function canSend(approval: CapiApproval): boolean {
   return capiConfigurationIssue(approval) === null;
 }
 export function buildConversion(event: Conversion, approval: CapiApproval, now = Date.now()) {
+  const eventNames: Record<Conversion['kind'], string> = {
+    initial_lead: 'Lead', qualified_lead: approval.qualifiedEvent, contract_completed: approval.contractEvent,
+  };
   if (!canSend(approval) || event.dataset_id !== approval.datasetId || event.approval_reference !== approval.authorizationReference ||
-    event.event_name !== (event.kind === 'qualified_lead' ? approval.qualifiedEvent : approval.contractEvent)) {
+    event.event_name !== eventNames[event.kind]) {
     throw new MetaError('CAPI_APPROVAL_REQUIRED');
   }
   const time = Date.parse(event.occurred_at);

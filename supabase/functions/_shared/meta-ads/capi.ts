@@ -27,6 +27,23 @@ export async function getCapiBlockReason(approval: CapiApproval, graphVersion: s
   return gate();
 }
 
+export async function checkCapiCredential(approval: CapiApproval, graphVersion: string,
+  readDataset: (id: string) => Promise<unknown>): Promise<string> {
+  if (!approval.token.trim()) return 'TOKEN_MISSING';
+  if (!/^\d{1,32}$/.test(approval.datasetId)) return 'DATASET_MISSING';
+  if (!/^v\d+\.0$/.test(graphVersion)) return 'GRAPH_NOT_CONFIGURED';
+  try {
+    const response = await readDataset(approval.datasetId);
+    return isRecord(response) && response.id === approval.datasetId
+      ? 'DATASET_READ_CONFIRMED'
+      : 'DATASET_ID_MISMATCH';
+  } catch (error) {
+    return error instanceof MetaError && error.code === 'GRAPH_AUTH'
+      ? 'DATASET_READ_DENIED'
+      : 'DATASET_READ_UNVERIFIED';
+  }
+}
+
 export function confirmCapiReceipt(response: unknown): void {
   if (!isRecord(response) || response.events_received !== 1) {
     throw new MetaError('CAPI_NOT_ACKNOWLEDGED', true);

@@ -8,7 +8,7 @@ import { createWebhookHandler } from '../../meta-lead-webhook/handler.ts';
 import { runMetaWorker } from '../meta-ads/worker.ts';
 import { capiGateArgs, confirmCapiReceipt } from '../meta-ads/capi.ts';
 import { createGraphClient } from '../meta-ads/graph.ts';
-import type { CapiApproval, Conversion, MetaConfig, Receipt } from '../meta-ads/domain.ts';
+import { buildConversion, type CapiApproval, type Conversion, type MetaConfig, type Receipt } from '../meta-ads/domain.ts';
 
 const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const admin = id(1), observer = id(2), origin = id(3), responsible = id(4), status = id(5);
@@ -80,6 +80,7 @@ beforeAll(async () => {
   await db.exec(readFileSync(resolve('supabase/migrations/20261130044006_meta_ads_funnel_feedback.sql'),'utf8'));
   await db.exec(readFileSync(resolve('supabase/migrations/20261130130954_meta_ads_disqualification_report.sql'),'utf8'));
   await db.exec(readFileSync(resolve('supabase/migrations/20261130132404_meta_ads_preserve_qualification_outcome.sql'),'utf8'));
+  await db.exec(readFileSync(resolve('supabase/migrations/20261201123846_meta_ads_initial_lead_event.sql'),'utf8'));
   for (const [name, stageId] of Object.entries(stages)) {
     await db.query('INSERT INTO lead_status_config VALUES($1,$2,true,false,10)', [stageId,name]);
     await db.query('INSERT INTO private.lead_status_aliases VALUES($1,$2)', [name,stageId]);
@@ -241,9 +242,12 @@ it('claims only globally authorized events, retries the same ID and requires a p
   expect(await claimDelivery()).toBeNull();
   expect(await value<string>('SELECT status AS value FROM meta_conversion_events')).toBe('held');
   await db.query("UPDATE integration_settings SET settings=settings || jsonb_build_object('adAccountId','act_111111111111111')");
-  await db.query(`INSERT INTO meta_capi_authorizations(reference,dataset_id,qualified_event,contract_event,ad_account_id,approved_by,earliest_event_at,expires_at)
-    VALUES($1,$2,$3,$4,'act_111111111111111',$5,now()-interval '1 day',now()+interval '1 day')`,[...args,admin]);
+  await db.query(`INSERT INTO meta_capi_authorizations(reference,dataset_id,qualified_event,contract_event,ad_account_id,campaign_id,approved_by,earliest_event_at,expires_at)
+    VALUES($1,$2,$3,$4,'act_111111111111111','444444444444444',$5,now()-interval '1 day',now()+interval '1 day')`,[...args,admin]);
   expect(await scalar('meta_capi_gate',[args[0],'444444444444444',args[2],args[3]])).toBe('DATASET_MISMATCH');
+  expect(await scalar('meta_capi_gate',args)).toBe('INITIAL_LEAD_NOT_APPROVED');
+  expect(await claimDelivery()).toBeNull();
+  await db.query('UPDATE meta_capi_authorizations SET initial_lead_approved=true');
   expect(await scalar('meta_capi_set_pause',[admin,args[0],true])).toBe(true);
   expect(await claimDelivery()).toBeNull();
   expect(await scalar('meta_capi_set_pause',[admin,args[0],false])).toBe(true);
@@ -276,6 +280,39 @@ it('claims only globally authorized events, retries the same ID and requires a p
   expect(() => confirmCapiReceipt({events_received:0})).toThrow('CAPI_NOT_ACKNOWLEDGED');
   expect(await value<boolean>('SELECT status=$1 AND sent_at>=dispatched_at AND attempts=2 AS value FROM meta_conversion_events',['sent'])).toBe(true);
   expect(graphRequests).toEqual([{data:[expect.objectContaining({ event_id:first.event_id,user_data:{lead_id:first.leadgen_id} })]}]);
+});
+
+it('queues one valid imported form per receipt and sends Lead first only with explicit authorization', async () => {
+  const original = await funnelImport(1);
+  await funnelImport(2,'paid','12025550101');
+  await funnelImport(3,'organic');
+  await funnelImport(4,'unknown');
+  await db.query("UPDATE meta_lead_receipts SET imported_at=meta_created_at WHERE leadgen_id=$1",[original.leadgenId]);
+  expect(await scalar('meta_capi_queue_initial_leads')).toBe(1);
+  expect(await scalar('meta_capi_queue_initial_leads')).toBe(0);
+  expect(await funnelKinds()).toEqual(['initial_lead']);
+  expect(await value('SELECT review_id AS value FROM meta_conversion_events')).toBeNull();
+
+  await db.query("UPDATE integration_settings SET settings=settings || jsonb_build_object('adAccountId','act_111111111111111')");
+  const args = ['lead-approval-v1','777777777777777','QualifiedLead','ConvertedLead'];
+  await db.query(`INSERT INTO meta_capi_authorizations(reference,dataset_id,qualified_event,contract_event,ad_account_id,campaign_id,approved_by,earliest_event_at,expires_at)
+    VALUES($1,$2,$3,$4,'act_111111111111111','444444444444444',$5,now()-interval '1 day',now()+interval '1 day')`,[...args,admin]);
+  expect(await scalar('meta_capi_claim',args)).toBeNull();
+  await db.query('UPDATE meta_capi_authorizations SET initial_lead_approved=true');
+  const first = await scalar<Conversion>('meta_capi_claim',args);
+  expect(first).toMatchObject({ kind:'initial_lead', event_name:'Lead' });
+  const approval: CapiApproval = {
+    enabled:true,complianceApproved:true,authorizationReference:args[0],datasetId:args[1],
+    qualifiedEvent:args[2],contractEvent:args[3],token:'synthetic-token',
+  };
+  expect(buildConversion(first!,approval)).toMatchObject({
+    event_name:'Lead',user_data:{ lead_id:first?.leadgen_id },
+    custom_data:{ event_source:'crm',lead_event_source:'Kifer CRM' },
+  });
+  expect(first?.leadgen_id).not.toBe(original.leadgenId);
+  expect(await scalar('meta_capi_validate',[first?.event_id,first?.lock_token,...args])).toBeNull();
+  await db.query("UPDATE meta_lead_attributions SET campaign_id='555555555555555'");
+  expect(await scalar('meta_capi_validate',[first?.event_id,first?.lock_token,...args])).toBe('COMMERCIAL_SIGNAL_REVOKED');
 });
 
 it('uses stable CRM origin and owner IDs after either display name is renamed', async () => {

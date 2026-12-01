@@ -61,7 +61,7 @@ export type MetaFunnelReport = {
     qualified_at: string | null; converted_at: string | null; reconciliation_issue: string | null;
     qualification_corrected_at: string | null; conversion_corrected_at: string | null;
     events: {
-      eventId: string; kind: MetaFunnelEventKind; status: string; released: boolean;
+      eventId: string; kind: MetaFunnelEventKind | 'initial_lead'; status: string; released: boolean;
       occurredAt: string; dispatchedAt: string | null; acceptedAt: string | null; error: string | null;
     }[];
   }[];

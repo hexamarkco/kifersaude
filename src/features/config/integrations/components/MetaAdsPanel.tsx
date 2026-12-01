@@ -12,6 +12,9 @@ const outcome: Record<string, string> = {
   dead: 'Precisa de correção', requeued: 'Recolocado na fila',
   validation_passed: 'Teste validado · nenhum contato ou mensagem criado',
 };
+const eventLabel: Record<string, string> = {
+  initial_lead: 'Entrada do lead', qualified_lead: 'Qualificação', contract_completed: 'Contratação',
+};
 const failure: Record<string, string> = {
   GRAPH_AUTH: 'Acesso à Meta recusado. Peça ao administrador para verificar a credencial.',
   MISSING_CONTACT_FIELDS: 'O formulário não trouxe nome e telefone válidos.',
@@ -114,7 +117,7 @@ export default function MetaAdsPanel() {
       {snapshot.eventsFailed > 0 && <Card>
         <Heading level={3} className="font-[var(--font-display)] text-lg">Sinais comerciais com falha</Heading>
         {snapshot.events.filter((event) => event.status === 'dead').map((event) => <div key={event.event_id} className="mt-3 space-y-2">
-          <Text className="text-sm">{date(event.occurred_at)} · {event.kind === 'qualified_lead' ? 'Qualificação' : 'Contratação'} · {failure[event.last_error_code ?? ''] || 'Confira as permissões e a configuração antes de liberar este sinal.'}</Text>
+          <Text className="text-sm">{date(event.occurred_at)} · {eventLabel[event.kind] ?? 'Evento'} · {failure[event.last_error_code ?? ''] || 'Confira as permissões e a configuração antes de liberar este sinal.'}</Text>
           <Button variant="secondary" loading={state.saving} onClick={() => void state.requeueEvent(event.event_id)}>Reter para revisão do envio</Button>
         </div>)}
         <Text className="mt-3 text-sm text-[var(--text-muted)]">A revisão mantém a data original e não envia o sinal. Sinais expirados ou invalidados pela avaliação comercial não podem ser reenviados.</Text>

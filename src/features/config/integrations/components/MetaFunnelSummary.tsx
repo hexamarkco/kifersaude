@@ -21,6 +21,8 @@ const block: Record<string, string> = {
   DATASET_MISMATCH: 'A fonte de eventos ou a conta de anúncios diverge da autorização.',
   TOKEN_MISSING: 'A credencial de envio está ausente.',
   DATASET_MISSING: 'A fonte de eventos está ausente ou inválida.',
+  CAMPAIGN_SCOPE_REQUIRED: 'A autorização precisa identificar a campanha que pode receber eventos.',
+  INITIAL_LEAD_NOT_APPROVED: 'O evento de entrada ainda não está autorizado.',
   EVENT_MAPPING_MISMATCH: 'Os eventos configurados divergem dos autorizados.',
   EVENT_MAPPING_INVALID: 'Os dois nomes de evento precisam estar configurados e ser distintos.',
   GRAPH_NOT_CONFIGURED: 'A versão da API Meta precisa ser configurada.',
@@ -51,7 +53,8 @@ const eventIssue: Record<string, string> = {
   GRAPH_REJECTED: 'A Meta recusou o evento.',
   CAPI_NOT_ACKNOWLEDGED: 'A Meta respondeu e não confirmou o recebimento.',
 };
-const eventLabel: Record<MetaFunnelEventKind, string> = {
+const eventLabel: Record<MetaFunnelEventKind | 'initial_lead', string> = {
+  initial_lead: 'Entrada do lead',
   qualified_lead: 'Qualificação', contract_completed: 'Conversão',
 };
 const insightsIssues: Record<string, string> = {

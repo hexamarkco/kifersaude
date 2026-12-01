@@ -20,6 +20,7 @@ Deno.serve(async (req) => {
     const result = await runMetaWorker({
       config: repo.config, approval,
       prepareOutbound: async () => {
+        await repo.rpc('meta_capi_queue_initial_leads');
         await repo.rpc('meta_funnel_reconcile');
         await repo.rpc('meta_ads_reconcile');
         return getCapiBlockReason(approval, env('META_GRAPH_VERSION'), () => repo.rpc('meta_capi_gate', gateArgs));

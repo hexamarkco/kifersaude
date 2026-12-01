@@ -3,7 +3,7 @@ import { isAuthorizedMetaWorker } from './auth.ts';
 import { createMetaRepository } from '../_shared/meta-ads/repository.ts';
 import { createGraphClient } from '../_shared/meta-ads/graph.ts';
 import { MetaError, type Receipt, type Conversion } from '../_shared/meta-ads/domain.ts';
-import { capiGateArgs, confirmCapiReceipt, getCapiBlockReason, readCapiApproval } from '../_shared/meta-ads/capi.ts';
+import { capiGateArgs, checkCapiCredential, confirmCapiReceipt, getCapiBlockReason, readCapiApproval } from '../_shared/meta-ads/capi.ts';
 import { isValidationLeadId, runMetaWorker } from '../_shared/meta-ads/worker.ts';
 
 declare const Deno: { env: { get(key: string): string | undefined }; serve(handler: (req: Request) => Promise<Response>): void };
@@ -15,6 +15,17 @@ const approval = readCapiApproval(env);
 const gateArgs = capiGateArgs(approval);
 Deno.serve(async (req) => {
   if (!isAuthorizedMetaWorker(req, serviceKey, env('META_WORKER_SECRET'))) return Response.json({ error: 'Não autorizado' }, { status: 401 });
+  if (req.method === 'GET') {
+    const version = env('META_GRAPH_VERSION');
+    const credential = await checkCapiCredential(approval, version,
+      (id) => createGraphClient(version, approval.token)(id, 'id'));
+    return Response.json({
+      enabled: approval.enabled, complianceApproved: approval.complianceApproved,
+      authorizationConfigured: Boolean(approval.authorizationReference.trim()),
+      datasetId: /^\d{1,32}$/.test(approval.datasetId) ? approval.datasetId : null,
+      credential,
+    }, { headers: { 'Cache-Control': 'no-store' } });
+  }
   if (req.method !== 'POST') return new Response(null, { status: 405 });
   try {
     const result = await runMetaWorker({

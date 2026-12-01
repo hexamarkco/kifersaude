@@ -1,3 +1,4 @@
+import { checkCapiCredential } from '../meta-ads/capi.ts';
 // @vitest-environment node
 import { createHmac, webcrypto } from 'node:crypto';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -113,6 +114,14 @@ function worker(overrides: Partial<WorkerDependencies> = {}): WorkerDependencies
   };
 }
 describe('reliable worker and delivery gates', () => {
+  it('checks the configured dataset without exposing credentials or requiring delivery to be enabled', async () => {
+    const read = vi.fn().mockResolvedValueOnce({ id:approval.datasetId }).mockRejectedValueOnce(new MetaError('GRAPH_AUTH'));
+    expect(await checkCapiCredential({ ...approval, token:'' },'v27.0',read)).toBe('TOKEN_MISSING');
+    expect(read).not.toHaveBeenCalled();
+    expect(await checkCapiCredential({ ...approval, enabled:false },'v27.0',read)).toBe('DATASET_READ_CONFIRMED');
+    expect(read).toHaveBeenCalledWith(approval.datasetId);
+    expect(await checkCapiCredential(approval,'v27.0',read)).toBe('DATASET_READ_DENIED');
+  });
   it('keeps all pinned test IDs protected against delayed deliveries without matching other IDs', () => {
     const configured='111111111111111, 222222222222222';
     expect(isValidationLeadId('111111111111111',configured)).toBe(true);

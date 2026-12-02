@@ -15,7 +15,8 @@ const mediaTypes = new Set(['image', 'video', 'document', 'audio', 'voice', 'sti
 
 export function normalizeUazapiMessage(input: unknown, instanceId: string) {
   const message = record(input);
-  const id = uazapiExternalId(instanceId, message.messageid);
+  const nativeId = string(message.messageid);
+  const id = uazapiExternalId(instanceId, nativeId);
   const originalChat = string(message.chatid);
   const timestamp = message.messageTimestamp;
   const fromMe = message.fromMe;
@@ -30,16 +31,30 @@ export function normalizeUazapiMessage(input: unknown, instanceId: string) {
   if (!directJid.test(chatId) && !groupJid.test(chatId)) {
     return lidJid.test(chatId) ? { kind: 'identity' as const, id, at, lid: chatId } : null;
   }
+  const lid = lidJid.test(originalChat) ? originalChat : null;
+  const text = typeof message.text === 'string' ? message.text : '';
+  const edited = string(message.edited);
+  if (edited) {
+    // The edit event has its own messageid. Its target may be owner-qualified.
+    const providerId = string(message.id);
+    const nativeSuffix = ':' + nativeId;
+    const owner = providerId.endsWith(nativeSuffix) ? providerId.slice(0, -nativeSuffix.length) : '';
+    const nativeTarget = owner && edited.startsWith(owner + ':') ? edited.slice(owner.length + 1) : edited;
+    const targetId = uazapiExternalId(instanceId, nativeTarget);
+    const editedText = text || string(message.content);
+    return targetId && editedText.trim()
+      ? { kind: 'edit' as const, id, chatId, lid, at, targetId, editedText }
+      : null;
+  }
   const content = record(message.content);
   const typeKey = string(message.messageType).toLowerCase().replace(/message$/, '');
   const type = typeKey === 'audio' && (content.PTT === true || content.ptt === true) ? 'voice' : types[typeKey] || 'unknown';
-  const text = typeof message.text === 'string' ? message.text : '';
   const quote = uazapiExternalId(instanceId, message.quoted);
   const sender = string(message.sender_pn) || string(message.sender);
   return {
     kind: 'message' as const,
-    id, chatId, at, fromMe, lid: lidJid.test(originalChat) ? originalChat : null, media: mediaTypes.has(type), trackingId: message.wasSentByApi === true && message.track_source === 'kifer-crm' ? string(message.track_id) : '',
-    nativeId: string(message.messageid),
+    id, chatId, at, fromMe, lid, media: mediaTypes.has(type), trackingId: message.wasSentByApi === true && message.track_source === 'kifer-crm' ? string(message.track_id) : '',
+    nativeId,
     payload: {
       id, chat_id: chatId, from_me: fromMe, timestamp, type,
       status: fromMe ? uazapiStatus(message.status) || 'sent' : 'received',

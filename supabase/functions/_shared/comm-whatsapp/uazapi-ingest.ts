@@ -22,7 +22,7 @@ export async function ingestUazapiMessage(
     const original = await resolveCommWhatsAppCanonicalChatRoute(admin, { channelId: channel.id, externalChatId: event.lid });
     const provenJid = /^([1-9]\d{7,14})@s\.whatsapp\.net$/.exec(original.externalChatId);
     const provenRoute = original.chatId && !original.deletedAt && provenJid && original.phoneNumber === provenJid[1];
-    if (original.identityConflict || (provenRoute && event.kind === 'message' && event.chatId !== original.externalChatId)) {
+    if (original.identityConflict || (provenRoute && event.kind !== 'identity' && event.chatId !== original.externalChatId)) {
       await recordIdentityReview('identity_conflict', event.lid, original.phoneNumber);
       return null;
     }
@@ -34,11 +34,24 @@ export async function ingestUazapiMessage(
       event = normalizeUazapiMessage({ ...record(input), chatid: original.externalChatId }, instanceId);
     }
   }
-  if (!event || event.kind !== 'message') return null;
+  if (!event || event.kind === 'identity') return null;
   const route = await resolveCommWhatsAppCanonicalChatRoute(admin, { channelId: channel.id, externalChatId: event.chatId });
   const phone = /^([1-9]\d{7,14})@s\.whatsapp\.net$/.exec(event.chatId)?.[1] ?? null;
   if (route.identityConflict || (phone && route.phoneNumber && phone !== route.phoneNumber)) {
     await recordIdentityReview('identity_conflict', null, phone);
+    return null;
+  }
+
+  if (event.kind === 'edit') {
+    await applyCommWhatsAppMessageMutation(admin, {
+      channelId: channel.id,
+      targetExternalMessageId: event.targetId,
+      mutationType: 'edit',
+      eventExternalMessageId: event.id,
+      occurredAt: event.at,
+      payload: { edited_text: event.editedText, action_type: 'edit' },
+      dedupeKey: event.id,
+    });
     return null;
   }
 

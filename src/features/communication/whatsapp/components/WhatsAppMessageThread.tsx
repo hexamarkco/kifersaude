@@ -1,7 +1,7 @@
 import { LoadingMonogram, LoadingState, MessageHistorySkeleton, Text } from '../../../../design-system';
 import { ActionSurface } from '../../../../design-system';
 import type { MutableRefObject, ReactNode, UIEventHandler } from 'react';
-import { ChevronDown, ChevronUp, Forward, Smile, Star } from 'lucide-react';
+import { ChevronUp, Forward, Info, PhoneMissed, Pin, Smile, Star, Users } from 'lucide-react';
 
 import { Button, Checkbox } from '../../../../design-system';
 import { cx } from '../../../../lib/cx';
@@ -11,28 +11,24 @@ import type { InboxMessageTimelineItem } from '../domain/inboxMessageTimeline';
 import {
   getMessageBubbleClasses,
   getMessageRowClasses,
-  hasVisualMediaCaption,
-  isAudioMessage,
-  isBubblelessMediaMessage,
   isGroupChatMessage,
   isMediaSendingMessage,
 } from '../domain/inboxPresentation';
-import { getVisualMediaBubbleWidth } from '../domain/messageMediaPresentation';
 import {
   canDeleteOutboundMessage,
   canEditOutboundMessage,
   canReplyOrForwardMessage,
   getMessageSearchPreviewText,
   isMessageStarred,
+  isGalleryMediaMessage,
 } from '../domain/messagePresentation';
-import { getMessageReactions, getReactionTooltipText, isMessageForwarded } from '../domain/messageMetadata';
-import { formatMessageTime } from '../domain/messageTimeline';
+import { getDeletedMessageInfo, getEditedMessageInfo, getMessageLinkPreview, getMessageReactions, getReactionTooltipText, hasMessageQuote, isMessageForwarded } from '../domain/messageMetadata';
+import { formatMessageClock, formatMessageTime } from '../domain/messageTimeline';
 import { DeliveryStatusIndicator, RetryMediaButton, WhatsAppMediaGroupBody } from './WhatsAppInboxList';
 import { WhatsAppMessageBody } from './WhatsAppMessageContent';
 
 type MessageElementRefs = MutableRefObject<Record<string, HTMLDivElement | null>>;
 type ButtonElementRefs = MutableRefObject<Record<string, HTMLButtonElement | null>>;
-const inboxMediaMetaSpacing = 'whatsapp-inbox-media-meta';
 
 export type InboxForwardSelection = {
   selectedMessageIds: ReadonlySet<string>;
@@ -121,12 +117,39 @@ export function WhatsAppMessageThread({
   const loadingInitialMessages = loadingMessages && messages.length === 0;
   const reconcilingEmptyThread = !messageLoadError && threadReconcileChatId === selectedChat.id && messages.length === 0;
   const showThreadLoading = loadingInitialMessages || reconcilingEmptyThread;
+  const timeline = messageTimelineItems.flatMap((item) => forwardSelection && item.type === 'media-group'
+    ? item.messages.map((message) => ({ type: 'message' as const, key: `message:${message.id}`, message }))
+    : [item]);
+
+  const renderStamp = (message: CommWhatsAppMessage, mediaSending: boolean, canOpenMenu: boolean) => {
+    const timestamp = (
+      <>
+        <time dateTime={message.message_at} title={formatMessageTime(message.message_at)}>{formatMessageClock(message.message_at)}</time>
+        {message.direction === 'outbound' && !mediaSending && <DeliveryStatusIndicator message={message} />}
+      </>
+    );
+
+    if (!canOpenMenu) return <span className="kds-inbox-stamp-time">{timestamp}</span>;
+
+    return (
+      <ActionSurface variant="plain" padding="none" type="button" className="kds-inbox-stamp-time kds-inbox-time-action"
+        ref={(node) => {
+          if (node) messageActionTriggerRefs.current[message.id] = node;
+          else delete messageActionTriggerRefs.current[message.id];
+        }}
+        onClick={() => handleToggleMessageActionMenu(message.id)}
+        aria-label="Mais acoes da mensagem" aria-expanded={openMessageActionMenuMessageId === message.id}
+        title={formatMessageTime(message.message_at) + ' · Mais ações'}>
+        {timestamp}
+      </ActionSurface>
+    );
+  };
 
   return (
               <div
                 ref={messagesContainerRef}
                 onScroll={handleMessagesScroll}
-                className="whatsapp-inbox-messages min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5"
+                className="whatsapp-inbox-messages kds-inbox-message-skin min-h-0 flex-1 overflow-y-auto"
               >
                 {messageLoadErrorNotice}
                 {(hasOlderMessages || loadingOlderMessages) && (
@@ -156,13 +179,20 @@ export function WhatsAppMessageThread({
                     Nenhuma mensagem carregada para esta conversa.
                   </div>
                 ) : (
-                  messageTimelineItems.flatMap((item) => forwardSelection && item.type === 'media-group'
-                    ? item.messages.map((message): InboxMessageTimelineItem => ({ type: 'message', key: `message:${message.id}`, message }))
-                    : [item]).map((item) => {
+                  timeline.map((item, index) => {
+                    const previousItem = timeline[index - 1];
+                    const previousMessage = previousItem?.type === 'message' ? previousItem.message
+                      : previousItem?.type === 'media-group' ? previousItem.messages[previousItem.messages.length - 1] : undefined;
+                    const continues = (message: CommWhatsAppMessage) => (
+                      previousMessage?.direction === message.direction
+                      && previousMessage?.sender_name === message.sender_name
+                      && message.direction !== 'system'
+                    );
+
                     if (item.type === 'day') {
                       return (
-                        <div key={item.key} className="flex w-full justify-center py-1">
-                          <div className="whatsapp-inbox-day-divider rounded-full border px-3 py-1 text-[12px] font-semibold shadow-sm">
+                        <div key={item.key} className="kds-inbox-date-row">
+                          <div className="kds-inbox-date">
                             {item.label}
                           </div>
                         </div>
@@ -193,23 +223,8 @@ export function WhatsAppMessageThread({
                         groupMediaSendingMessage && mediaUploadProgress?.attachmentId === groupMediaSendingMessage.id,
                       );
                       const mediaGroupMeta = (
-                        <div className={`whatsapp-inbox-message-meta whatsapp-inbox-message-meta-external ${inboxMediaMetaSpacing} mt-1 flex flex-wrap items-center gap-2 text-xs font-medium ${lastMessage.direction === 'outbound' ? 'justify-end' : 'justify-start'}`}>
-                          <span className="whatsapp-inbox-media-meta-time inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
-                            <span>{formatMessageTime(lastMessage.message_at)}</span>
-                            {lastMessage.direction === 'outbound' && !groupMediaSendingMessage ? <DeliveryStatusIndicator message={lastMessage} /> : null}
-                          </span>
-                          {canForwardGroupMessage ? (
-                            <ActionSurface variant="plain" padding="none"
-                              ref={(node) => { messageActionTriggerRefs.current[lastMessage.id] = node; }}
-                              type="button"
-                              onClick={() => handleToggleMessageActionMenu(lastMessage.id)}
-                              className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus:bg-[var(--bg-hover)]"
-                              aria-label="Mais acoes da mensagem"
-                              aria-expanded={openMessageActionMenuMessageId === lastMessage.id}
-                            >
-                              <ChevronDown className="h-3.5 w-3.5" />
-                            </ActionSurface>
-                          ) : null}
+                        <div className="kds-inbox-stamp">
+                          {renderStamp(lastMessage, Boolean(groupMediaSendingMessage), canForwardGroupMessage)}
                         </div>
                       );
 
@@ -225,18 +240,22 @@ export function WhatsAppMessageThread({
                               }
                             }
                           }}
-                          className={`message-bubble-row flex w-full ${getMessageRowClasses(lastMessage.direction)}`}
+                          className={`message-bubble-row group/message flex w-full ${getMessageRowClasses(lastMessage.direction)}`}
                           onContextMenu={(event) => {
                             if (!canForwardGroupMessage) return;
                             event.preventDefault();
                             handleOpenMessageActionMenuFromContext(lastMessage.id, { x: event.clientX, y: event.clientY });
                           }}
                         >
-                          <div className="relative max-w-[82%] pb-2">
-                            {isGroupChatMessage(selectedChat, lastMessage) && lastMessage.direction === 'inbound' && lastMessage.sender_name ? (
-                              <Text className="mb-1 px-1 text-xs font-semibold text-[var(--brand-primary)]">{lastMessage.sender_name}</Text>
-                            ) : null}
-                            <div className={`whatsapp-inbox-media-message ${groupHighlighted ? 'message-bubble-search-highlight' : ''}`}>
+                          <div className="relative whatsapp-inbox-message-bubble-wrap">
+                            <div className={cx(
+                              getMessageBubbleClasses(lastMessage.direction), 'kds-inbox-bubble kds-inbox-bubble-wide kds-inbox-bubble-photo',
+                              continues(lastMessage) && 'kds-inbox-bubble-continuation',
+                              groupHighlighted && 'message-bubble-search-highlight',
+                            )}>
+                              {isGroupChatMessage(selectedChat, lastMessage) && lastMessage.direction === 'inbound' && lastMessage.sender_name ? (
+                                <Text className="kds-inbox-message-flag">{lastMessage.sender_name}</Text>
+                              ) : null}
                               <WhatsAppMediaGroupBody
                                 messages={groupMessages}
                                 onOpenImage={setLightboxMessageId}
@@ -244,8 +263,8 @@ export function WhatsAppMessageThread({
                                 mediaSendingProgress={groupMediaSendingProgress}
                                 onCancelMediaUpload={canCancelGroupMediaUpload ? handleCancelMediaUpload : undefined}
                               />
+                              {mediaGroupMeta}
                             </div>
-                            {mediaGroupMeta}
                           </div>
                         </div>
                       );
@@ -264,58 +283,34 @@ export function WhatsAppMessageThread({
                     const mediaSending = isMediaSendingMessage(message, mediaUploadProgress, retryingMessageId === message.id);
                     const mediaSendingProgress = mediaUploadProgress?.attachmentId === message.id ? mediaUploadProgress.progress : null;
                     const isGroupMessage = isGroupChatMessage(selectedChat, message);
-                    const isAudio = isAudioMessage(message);
-                    const hasMessageBubble = isAudio || !isBubblelessMediaMessage(message) || hasVisualMediaCaption(message);
-                    const messageBubbleClass = !hasMessageBubble
-                      ? 'whatsapp-inbox-media-message'
-                      : isAudio
-                        ? `rounded-[var(--kds-radius-lg)] px-3 py-2 shadow-sm ${getMessageBubbleClasses(message.direction)} whatsapp-inbox-audio-bubble`
-                        : isBubblelessMediaMessage(message)
-                          ? `${getVisualMediaBubbleWidth(message)} max-w-full rounded-[var(--kds-radius-lg)] p-0 shadow-sm ${getMessageBubbleClasses(message.direction)} whatsapp-inbox-media-caption-bubble`
-                          : `rounded-[var(--kds-radius-lg)] px-3 py-2 shadow-sm ${getMessageBubbleClasses(message.direction)}`;
-                    const messageMetaJustify = isAudio || message.direction === 'outbound' ? 'justify-end' : 'justify-start';
-                    const messageMetaTimeOrder = isAudio || message.direction === 'outbound' ? 'order-3' : 'order-1';
-                    const messageMetaActionsOrder = isAudio || message.direction === 'outbound' ? 'order-1' : 'order-3';
+                    const kind = message.message_type.trim().toLowerCase();
+                    const isPhoto = isGalleryMediaMessage(message);
+                    const hasLink = Boolean(getMessageLinkPreview(message));
+                    const deleted = getDeletedMessageInfo(message).deleted;
+                    const failed = ['failed', 'error'].includes(message.delivery_status.toLowerCase());
+                    const canRetry = failed && retryingMessageId !== message.id
+                      && (localOutgoingRetryPayloadRef.current.has(message.id) || Boolean(message.media_id));
+                    const compact = kind === 'text' && !deleted && !failed && !isGroupMessage
+                      && !isMessageForwarded(message) && !hasMessageQuote(message)
+                      && !getEditedMessageInfo(message).edited && !hasLink
+                      && !message.text_content?.includes('\n') && (message.text_content?.length ?? 0) <= 42;
+                    const isEvent = !deleted && (message.direction === 'system' || ['system', 'call', 'pin', 'action'].includes(kind));
+                    const EventIcon = kind === 'call' ? PhoneMissed : kind === 'pin' ? Pin : kind === 'action' ? Users : Info;
+                    const messageBubbleClass = isEvent ? 'kds-inbox-event' : cx(
+                      getMessageBubbleClasses(message.direction), 'kds-inbox-bubble',
+                      ((kind !== 'text' && kind !== 'sticker') || hasLink) && 'kds-inbox-bubble-wide',
+                      isPhoto && 'kds-inbox-bubble-photo whatsapp-inbox-media-caption-bubble',
+                      kind === 'sticker' && 'kds-inbox-bubble-sticker',
+                      continues(message) && 'kds-inbox-bubble-continuation',
+                      compact && 'kds-inbox-bubble-compact',
+                      failed && 'kds-inbox-bubble-failed',
+                      deleted && 'kds-inbox-bubble-deleted',
+                    );
                     const messageMeta = (
-                      <div className={cx(
-                        'whatsapp-inbox-message-meta flex w-full flex-wrap items-center gap-1.5 text-xs font-medium',
-                        !isAudio && isBubblelessMediaMessage(message) ? inboxMediaMetaSpacing : null,
-                        !hasMessageBubble ? 'whatsapp-inbox-message-meta-external' : null,
-                        reactions.length > 0
-                          ? `mt-0 ${messageMetaJustify}`
-                          : `mt-1 ${messageMetaJustify}`,
-                      )}>
-                        <span className={cx(
-                          `${messageMetaTimeOrder} inline-flex shrink-0 items-center gap-1 whitespace-nowrap`,
-                          !isAudio && isBubblelessMediaMessage(message) ? 'whatsapp-inbox-media-meta-time' : null,
-                        )}>
-                          <span>{formatMessageTime(message.message_at)}</span>
-                          {message.direction === 'outbound' && !mediaSending ? <DeliveryStatusIndicator message={message} /> : null}
-                        </span>
-                        {!forwardSelection && (message.direction === 'outbound' || showEditAction || showDeleteAction || showReplyForwardActions) ? (
-                          <ActionSurface variant="plain" padding="none"
-                            ref={(node) => {
-                              if (node) {
-                                messageActionTriggerRefs.current[message.id] = node;
-                              } else {
-                                delete messageActionTriggerRefs.current[message.id];
-                              }
-                            }}
-                            type="button"
-                            onClick={() => handleToggleMessageActionMenu(message.id)}
-                            className={cx(
-                              `${messageMetaActionsOrder} inline-flex h-5 w-5 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] focus:bg-[var(--bg-hover)]`,
-                              openMessageActionMenuMessageId === message.id
-                                ? 'bg-[var(--bg-hover)] opacity-100'
-                                : 'opacity-0 pointer-events-none group-hover/message:opacity-100 group-hover/message:pointer-events-auto group-focus-within/message:opacity-100 group-focus-within/message:pointer-events-auto',
-                            )}
-                            aria-label="Mais acoes da mensagem"
-                            aria-expanded={openMessageActionMenuMessageId === message.id}
-                            title="Mais acoes"
-                          >
-                            <ChevronDown className={`h-3.5 w-3.5 transition ${openMessageActionMenuMessageId === message.id ? 'rotate-180' : ''}`} />
-                          </ActionSurface>
-                        ) : null}
+                      <div className="kds-inbox-stamp">
+                        {renderStamp(message, mediaSending, !forwardSelection && (
+                          message.direction === 'outbound' || showEditAction || showDeleteAction || showReplyForwardActions
+                        ))}
                         {!forwardSelection && showReplyForwardActions ? (
                           <ActionSurface variant="plain" padding="none"
                             type="button"
@@ -323,21 +318,16 @@ export function WhatsAppMessageThread({
                             disabled={starringMessageIds.has(message.id)}
                             aria-busy={starringMessageIds.has(message.id)}
                             className={cx(
-                              'order-2 inline-flex h-5 w-5 items-center justify-center rounded-full transition hover:bg-[var(--bg-hover)] focus:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-60',
+                              'kds-inbox-bubble-action',
                               isMessageStarred(message)
                                 ? 'text-[var(--accent-gold)]'
-                                : 'text-[var(--text-secondary)] opacity-0 pointer-events-none group-hover/message:opacity-100 group-hover/message:pointer-events-auto group-focus-within/message:opacity-100 group-focus-within/message:pointer-events-auto',
+                                : 'kds-inbox-star-trigger kds-inbox-action-on-demand',
                             )}
                             aria-label={isMessageStarred(message) ? 'Remover estrela da mensagem' : 'Estrelar mensagem'}
                             title={isMessageStarred(message) ? 'Remover estrela' : 'Estrelar mensagem'}
                           >
                             {<LoadingMonogram active={starringMessageIds.has(message.id)} fallback={<Star className={cx('h-3.5 w-3.5', isMessageStarred(message) ? 'fill-current' : '')} />} />}
                         </ActionSurface>
-                        ) : null}
-                        {message.direction === 'outbound' && message.delivery_status === 'failed' && retryingMessageId !== message.id && (localOutgoingRetryPayloadRef.current.has(message.id) || Boolean(message.media_id)) ? (
-                          <span className="order-4 inline-flex">
-                            <RetryMediaButton loading={false} onRetry={() => setRetryPendingMessage(message)} />
-                          </span>
                         ) : null}
                         <LoadingState compact active={message.direction === 'outbound' && retryingMessageId === message.id && !mediaSending} className="order-4 whatsapp-inbox-status-meta whatsapp-inbox-status-meta-pending inline-flex items-center gap-1" label="Reenviando" />
                       </div>
@@ -346,10 +336,11 @@ export function WhatsAppMessageThread({
                     return (
                       <div
                         key={item.key}
+                        data-message-id={message.id}
                         className={cx(
-                          `message-bubble-row group/message flex w-full ${getMessageRowClasses(message.direction)}`,
+                          `message-bubble-row group/message flex w-full ${getMessageRowClasses(isEvent ? 'system' : message.direction)}`,
                           forwardSelection ? 'items-center gap-3 rounded-lg px-2 py-1' : null,
-                          forwardSelection?.selectedMessageIds.has(message.id) ? 'bg-[var(--brand-primary-soft)] ring-1 ring-[var(--brand-primary-border)]' : null,
+                          forwardSelection?.selectedMessageIds.has(message.id) ? 'kds-inbox-message-selected' : null,
                           forwardSelection && showReplyForwardActions ? 'cursor-pointer' : null,
                         )}
                         onClickCapture={forwardSelection ? (event) => {
@@ -378,7 +369,7 @@ export function WhatsAppMessageThread({
                               delete messageBubbleRefs.current[message.id];
                             }
                           }}
-                          className={cx('relative whatsapp-inbox-message-bubble-wrap', isAudio ? 'whatsapp-inbox-audio-message' : null)}
+                          className="relative whatsapp-inbox-message-bubble-wrap"
                         >
                           <div className="relative">
                             {!forwardSelection && message.direction !== 'system' && message.external_message_id ? (
@@ -393,7 +384,7 @@ export function WhatsAppMessageThread({
                                   }}
                                   type="button"
                                   onClick={() => handleToggleReactionPicker(message.id)}
-                                  className={`absolute top-1/2 z-[3] inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] shadow-sm transition ${message.direction === 'outbound' ? '-left-10' : '-right-10'} opacity-0 group-hover/message:opacity-100 hover:bg-[var(--bg-hover)] focus:opacity-100`}
+                                  className="kds-inbox-bubble-action kds-inbox-reaction-trigger kds-inbox-action-on-demand"
                                   aria-label="Reagir à mensagem"
                                   title="Reagir"
                                 >
@@ -403,15 +394,6 @@ export function WhatsAppMessageThread({
                               </>
                             ) : null}
 
-                            {isGroupMessage && message.sender_name ? (
-                              <Text className="mb-1 px-1 text-xs font-semibold text-[var(--brand-primary)]">{message.sender_name}</Text>
-                            ) : null}
-                            {isMessageForwarded(message) ? (
-                              <Text className="mb-1 flex items-center gap-1 px-1 text-xs italic text-[var(--text-secondary)]">
-                                <Forward className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                Encaminhada
-                              </Text>
-                            ) : null}
                             <div
                               className={cx(
                                 messageBubbleClass,
@@ -430,6 +412,16 @@ export function WhatsAppMessageThread({
                                 handleOpenMessageActionMenuFromContext(message.id, { x: event.clientX, y: event.clientY });
                               }}
                             >
+                              {isEvent ? <EventIcon size={14} aria-hidden="true" /> : null}
+                            {isGroupMessage && message.sender_name ? (
+                              <Text className="kds-inbox-message-flag">{message.sender_name}</Text>
+                            ) : null}
+                            {isMessageForwarded(message) ? (
+                              <Text className="kds-inbox-message-flag">
+                                <Forward className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                Encaminhada
+                              </Text>
+                            ) : null}
                               <WhatsAppMessageBody
                                 message={message}
                                 onOpenImage={setLightboxMessageId}
@@ -444,12 +436,17 @@ export function WhatsAppMessageThread({
                                 mediaSendingProgress={mediaSendingProgress}
                                 onCancelMediaUpload={mediaUploadProgress?.attachmentId === message.id ? handleCancelMediaUpload : undefined}
                               />
-                              {hasMessageBubble ? messageMeta : null}
+                              {failed && message.direction === 'outbound' ? (
+                                <div className="kds-inbox-failure">
+                                  <Text>Não foi possível enviar.</Text>
+                                  {canRetry && <RetryMediaButton loading={false} onRetry={() => setRetryPendingMessage(message)} />}
+                                </div>
+                              ) : null}
+                              {!isEvent ? messageMeta : null}
                             </div>
 
                           </div>
 
-                          {!hasMessageBubble ? messageMeta : null}
                           {reactions.length > 0 ? (
                             <div className="mt-1 flex flex-col gap-1">
                               <div className={cx(
@@ -460,10 +457,10 @@ export function WhatsAppMessageThread({
                                   <span
                                     key={`${message.id}:${reaction.emoji}`}
                                     title={reactionTooltipText ? `${reaction.emoji} ${reaction.actors.join(', ')}` : undefined}
-                                    className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold shadow-md ${reaction.fromMe ? 'border-[var(--brand-primary-border)] bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]' : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'}`}
+                                    className={cx('kds-inbox-reaction', reaction.fromMe && 'is-mine')}
                                   >
                                     <span className="text-sm leading-none">{reaction.emoji}</span>
-                                    {reaction.count > 1 ? <span>{reaction.count}</span> : null}
+                                    <span>{reaction.count}</span>
                                   </span>
                                 ))}
                               </div>

@@ -1,4 +1,5 @@
 import {
+  getDeletedMessageInfo,
   getMessageContactCardInfo,
   getMessageLinkPreview,
   hasMessageQuote,
@@ -29,6 +30,9 @@ export const shouldHideTechnicalMessage = (message: CommWhatsAppMessage) => {
       || isHiddenTechnicalMessageMarker(textContent, message.message_type);
   }
 
+  // A deleted message is still the original timeline entry. Only the
+  // redundant protocol action above is filtered out.
+  if (getDeletedMessageInfo(message).deleted) return false;
   if (!isHiddenTechnicalMessageMarker(textContent, message.message_type)) return false;
 
   const hasRenderableMedia = Boolean(message.media_id || message.media_url);

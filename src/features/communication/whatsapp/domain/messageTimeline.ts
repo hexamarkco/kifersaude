@@ -65,6 +65,18 @@ export const getComparableMessageTimestampMs = (
   return messageTimestamp ?? getMessageTimestampMs(message.created_at);
 };
 
+const inboxClockFormat = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: SAO_PAULO_TIMEZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+export const formatMessageClock = (value?: string | null) => {
+  const date = parseCommMessageDate(value);
+  return Number.isNaN(date.getTime()) ? '' : inboxClockFormat.format(date);
+};
+
 export const formatMessageTime = (value?: string | null) => {
   const date = parseCommMessageDate(value);
   if (Number.isNaN(date.getTime())) return '';

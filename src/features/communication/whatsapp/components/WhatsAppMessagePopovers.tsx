@@ -1,5 +1,5 @@
 import { LoadingMonogram, ActionSurface, DropdownOption } from '../../../../design-system';
-import { Forward, Info, Pencil, Reply, Star, Trash2 } from 'lucide-react';
+import { FileText, Forward, Info, Pencil, Reply, Smile, Star, Trash2 } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 
 import { PositionedPopover as PanelPopoverShell } from '../../../../design-system';
@@ -26,6 +26,8 @@ type WhatsAppMessagePopoversProps = {
   starringMessageIds: ReadonlySet<string>;
   deletingMessageId: string | null;
   onCloseMessageActionMenu: () => void;
+  onTranscribeAudio?: (message: CommWhatsAppMessage) => void;
+  onOpenReactionPicker?: (messageId: string) => void;
   onOpenMessageDetails: (message: CommWhatsAppMessage) => void;
   onReplyToMessage: (message: CommWhatsAppMessage) => void;
   onOpenForwardMessageModal: (message: CommWhatsAppMessage) => void;
@@ -48,6 +50,8 @@ export function WhatsAppMessagePopovers({
   starringMessageIds,
   deletingMessageId,
   onCloseMessageActionMenu,
+  onTranscribeAudio,
+  onOpenReactionPicker,
   onOpenMessageDetails,
   onReplyToMessage,
   onOpenForwardMessageModal,
@@ -90,22 +94,30 @@ export function WhatsAppMessagePopovers({
         style={{ width: messageActionMenuPosition?.width ?? 268, maxHeight: messageActionMenuPosition?.maxHeight }}
       >
         {openMessageActionMenuMessage ? (
-          <div>
+          <div className="kds-inbox-message-actions">
             {openMessageActionMenuMessage.direction === 'outbound' ? <ActionButton icon={<Info className="h-4 w-4 shrink-0" />} label="Dados da mensagem" onClick={() => onOpenMessageDetails(openMessageActionMenuMessage)} /> : null}
             {canReplyOrForwardMessage(openMessageActionMenuMessage) ? (
               <>
-                <ActionButton icon={<Reply className="h-4 w-4 shrink-0" />} label="Responder mensagem" onClick={() => onReplyToMessage(openMessageActionMenuMessage)} />
-                <ActionButton icon={<Forward className="h-4 w-4 shrink-0" />} label="Encaminhar mensagem" onClick={() => onOpenForwardMessageModal(openMessageActionMenuMessage)} />
+                {onOpenReactionPicker && <ActionButton icon={<Smile className="h-4 w-4 shrink-0" />} label="Reagir à mensagem" shortLabel="Reagir" onClick={() => onOpenReactionPicker(openMessageActionMenuMessage.id)} />}
+                <ActionButton icon={<Reply className="h-4 w-4 shrink-0" />} label="Responder mensagem" shortLabel="Responder" onClick={() => onReplyToMessage(openMessageActionMenuMessage)} />
+                <ActionButton icon={<Forward className="h-4 w-4 shrink-0" />} label="Encaminhar mensagem" shortLabel="Encaminhar" onClick={() => onOpenForwardMessageModal(openMessageActionMenuMessage)} />
                 <ActionButton
                   icon={<LoadingMonogram active={starringMessageIds.has(openMessageActionMenuMessage.id)} fallback={<Star className={`h-4 w-4 shrink-0 ${isMessageStarred(openMessageActionMenuMessage) ? 'fill-current text-[var(--accent-gold)]' : ''}`} />} />}
                   label={isMessageStarred(openMessageActionMenuMessage) ? 'Remover estrela' : 'Estrelar mensagem'}
+                  shortLabel={isMessageStarred(openMessageActionMenuMessage) ? 'Desfavoritar' : 'Favoritar'}
                   disabled={starringMessageIds.has(openMessageActionMenuMessage.id)}
                   onClick={() => onToggleStarMessage(openMessageActionMenuMessage)}
                 />
               </>
             ) : null}
+            {onTranscribeAudio && openMessageActionMenuMessage.message_type.trim().toLowerCase() === 'audio'
+              && (openMessageActionMenuMessage.media_id || openMessageActionMenuMessage.media_url)
+              && openMessageActionMenuMessage.delivery_status !== 'deleted' && (
+                <ActionButton icon={<FileText size={16} aria-hidden="true" />} label="Transcrever áudio" shortLabel="Transcrever"
+                  disabled={openMessageActionMenuMessage.transcription_status === 'processing'} onClick={() => onTranscribeAudio(openMessageActionMenuMessage)} />
+            )}
             {canEditOutboundMessage(openMessageActionMenuMessage) ? <ActionButton icon={<Pencil className="h-4 w-4 shrink-0" />} label={openMessageActionMenuMessage.message_type.trim().toLowerCase() === 'text' ? 'Editar mensagem' : 'Editar legenda'} onClick={() => onOpenEditMessageModal(openMessageActionMenuMessage)} /> : null}
-            {canDeleteOutboundMessage(openMessageActionMenuMessage) ? <ActionButton destructive icon={<LoadingMonogram active={deletingMessageId === openMessageActionMenuMessage.id} fallback={<Trash2 className="h-4 w-4 shrink-0" />} />} label="Apagar mensagem" disabled={deletingMessageId === openMessageActionMenuMessage.id} onClick={() => onRequestDeleteMessage(openMessageActionMenuMessage)} /> : null}
+            {canDeleteOutboundMessage(openMessageActionMenuMessage) ? <ActionButton destructive icon={<LoadingMonogram active={deletingMessageId === openMessageActionMenuMessage.id} fallback={<Trash2 className="h-4 w-4 shrink-0" />} />} label="Apagar mensagem" shortLabel="Apagar" disabled={deletingMessageId === openMessageActionMenuMessage.id} onClick={() => onRequestDeleteMessage(openMessageActionMenuMessage)} /> : null}
           </div>
         ) : null}
       </PanelPopoverShell>
@@ -113,11 +125,11 @@ export function WhatsAppMessagePopovers({
   );
 }
 
-function ActionButton({ icon, label, onClick, disabled = false, destructive = false }: { icon: ReactNode; label: string; onClick: () => void; disabled?: boolean; destructive?: boolean }) {
+function ActionButton({ icon, label, shortLabel, onClick, disabled = false, destructive = false }: { icon: ReactNode; label: string; shortLabel?: string; onClick: () => void; disabled?: boolean; destructive?: boolean }) {
   return (
-    <DropdownOption role="menuitem" onClick={onClick} disabled={disabled}
+    <DropdownOption role="menuitem" aria-label={label} onClick={onClick} disabled={disabled}
       className={destructive ? 'kds-record-action-danger' : undefined}>
-      {icon}<span>{label}</span>
+      {icon}<span>{shortLabel ?? label}</span>
     </DropdownOption>
   );
 }

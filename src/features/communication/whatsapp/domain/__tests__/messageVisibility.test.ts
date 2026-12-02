@@ -45,3 +45,15 @@ test('hides album placeholders while preserving photos and real captions', () =>
     message_type: 'album', text_content: '[Album]', media_caption: 'Documentos do plano',
   })), false);
 });
+
+test('mantém a bolha apagada e filtra a ação técnica correspondente', () => {
+  assert.equal(shouldHideTechnicalMessage(createMessage({
+    delivery_status: 'deleted',
+    text_content: '[Mensagem apagada]',
+    metadata: { deleted: true, deleted_original_text_content: 'Texto original' },
+  })), false);
+  assert.equal(shouldHideTechnicalMessage(createMessage({
+    message_type: 'action',
+    text_content: '[Mensagem apagada]',
+  })), true);
+});

@@ -107,19 +107,10 @@ const createThread = (messageTimelineItems: InboxMessageTimelineItem[], messages
 
 const renderThread = (items: InboxMessageTimelineItem[], messages: CommWhatsAppMessage[]) => renderToStaticMarkup(createThread(items, messages));
 
-const assertMediaMetaHasConsistentSpacing = (markup: string) => {
-  const classLists = [...markup.matchAll(/class="([^"]*)"/g)]
-    .map((match) => match[1]?.split(/\s+/) ?? []);
-  const classes = classLists.filter((classList) => classList.includes('whatsapp-inbox-media-meta'));
-
-  assert.equal(classes.length, 1);
-  assert.ok(classes[0]?.includes('whatsapp-inbox-media-meta'));
-  assert.ok(classLists.some((classList) => classList.includes('whatsapp-inbox-media-meta-time')));
-};
-
-const assertExternalMediaMetaHasInset = (markup: string) => {
-  assert.ok(markup.includes('whatsapp-inbox-message-meta-external'));
-  assertMediaMetaHasConsistentSpacing(markup);
+const assertMediaStampInsideBubble = (markup: string) => {
+  const container = document.createElement('div');
+  container.innerHTML = markup;
+  assert.equal(container.querySelectorAll('.kds-inbox-bubble .kds-inbox-stamp time').length, 1);
 };
 
 test('mantém o horário de mídia inbound recuado e antes das reações', () => {
@@ -131,8 +122,8 @@ test('mantém o horário de mídia inbound recuado e antes das reações', () =>
   };
   const markup = renderThread([{ type: 'message', key: 'message:image-1', message }], [message]);
 
-  assertExternalMediaMetaHasInset(markup);
-  assert.ok(markup.indexOf('whatsapp-inbox-media-meta') < markup.indexOf('💗'));
+  assertMediaStampInsideBubble(markup);
+  assert.ok(markup.indexOf('kds-inbox-stamp') < markup.indexOf('💗'));
 });
 
 test('mantém o horário recuado quando a mídia inbound também tem legenda', () => {
@@ -142,8 +133,7 @@ test('mantém o horário recuado quando a mídia inbound também tem legenda', (
   };
   const markup = renderThread([{ type: 'message', key: `message:${message.id}`, message }], [message]);
 
-  assertMediaMetaHasConsistentSpacing(markup);
-  assert.ok(!markup.includes('whatsapp-inbox-message-meta-external'));
+  assertMediaStampInsideBubble(markup);
   assert.ok(markup.includes('whatsapp-inbox-media-caption-bubble'));
 });
 
@@ -154,23 +144,21 @@ for (const kind of ['voice', 'audio']) {
       const markup = renderThread([{ type: 'message', key: `message:${message.id}`, message }], [message]);
       const container = document.createElement('div');
       container.innerHTML = markup;
-      const bubble = container.querySelector('.whatsapp-inbox-audio-bubble');
-      const meta = bubble?.querySelector('.whatsapp-inbox-message-meta');
+      const bubble = container.querySelector('.kds-inbox-bubble');
+      const meta = bubble?.querySelector('.kds-inbox-stamp');
 
       assert.ok(bubble?.querySelector('[data-testid="message-body"]'));
-      assert.ok(meta?.textContent?.includes('30/10'));
-      assert.ok(meta?.classList.contains('justify-end'));
+      assert.ok(meta?.querySelector('time')?.getAttribute('title')?.includes('30/10'));
       assert.ok(meta?.querySelector('[aria-label="Mais acoes da mensagem"]'));
-      assert.equal(container.querySelector('.whatsapp-inbox-message-meta-external'), null);
     });
   }
 }
 
-test('mantém o horário inbound recuado em stickers sem bubble', () => {
+test('mantém o horário no contêiner transparente da figurinha', () => {
   const message = createMessage('sticker-1', 'sticker');
   const markup = renderThread([{ type: 'message', key: `message:${message.id}`, message }], [message]);
 
-  assertExternalMediaMetaHasInset(markup);
+  assertMediaStampInsideBubble(markup);
 });
 
 test('mantém o horário do último item de grupo inbound afastado da borda', () => {
@@ -180,7 +168,7 @@ test('mantém o horário do último item de grupo inbound afastado da borda', ()
     { type: 'media-group', key: 'media-group:image-1:image-2', messages: [firstMessage, lastMessage] },
   ], [firstMessage, lastMessage]);
 
-  assertExternalMediaMetaHasInset(markup);
+  assertMediaStampInsideBubble(markup);
 });
 
 test('disponibiliza o menu para iniciar o encaminhamento a partir de mídias agrupadas', () => {

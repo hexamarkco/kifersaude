@@ -2,7 +2,7 @@ import type { CommWhatsAppMessage } from './types';
 
 export const isPdfDocumentMessage = (message: CommWhatsAppMessage) => {
   const kind = message.message_type.trim().toLowerCase();
-  if (kind !== 'document') return false;
+  if (kind !== 'document' && kind !== 'documentwithcaption') return false;
 
   const mimeType = message.media_mime_type?.split(';', 1)[0]?.trim().toLowerCase();
   const fileName = message.media_file_name?.trim().toLowerCase() || '';

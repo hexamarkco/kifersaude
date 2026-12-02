@@ -106,7 +106,8 @@ export function decide(state: V2State, interpretation: Interpretation, options: 
   }
   // Product questions belong to the broker. Once essentials are collected, pass the qualified lead on.
   if (productQuestion) return make('complete', 'initial_qualification_validated');
-  const optional = optionalQuestions(state);
+  // An individual quote does not need the number of a company the customer happens to own.
+  const optional = optionalQuestions(state).filter((field) => field !== 'companyNumber' || confirmed(state, 'targetModality') !== 'pf');
   if (optional.length) {
     const cancellationFollowup = optional.find((field) => field === 'previousOperator' || field === 'cancellationReason');
     return make('ask', 'optional_information', cancellationFollowup ?? (interpretation.suggestedField && optional.includes(interpretation.suggestedField)

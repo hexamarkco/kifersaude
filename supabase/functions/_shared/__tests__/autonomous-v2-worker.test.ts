@@ -5,6 +5,7 @@ import { V2_MODEL_PROFILE, V2_STYLE_LIBRARY, V2_DEPLOYMENT_VERSION } from '../au
 import { generateTextForFeature, type GenerateTextForFeatureResult } from '../ai-router.ts';
 import { loadFeatureConfig, type ResolvedAIFeatureConfig } from '../ai-config-resolver.ts';
 import { interpretation, scenarios } from './fixtures/autonomous-v2-scenarios.ts';
+import { initialState, mergeInterpretation } from '../autonomous-attendance-v2/domain/state.ts';
 
 vi.mock('../ai-router.ts', () => ({ generateTextForFeature: vi.fn() }));
 vi.mock('../ai-config-resolver.ts', () => ({ loadFeatureConfig: vi.fn() }));
@@ -17,6 +18,29 @@ const result = (text: string): GenerateTextForFeatureResult => ({ text, provider
   durationMs: 12, estimatedCostUsd: 0.001, callLogId: null, retryCount: 0, stopReason: 'completed', requestedReasoningEffort: null, appliedReasoningEffort: null });
 const params = () => ({ client: {} as SupabaseClient, chatId: 'synthetic-chat', leadId: 'synthetic-lead', sourceId: 'synthetic-1',
   messages: scenarios[1].messages, previousMemory: undefined as unknown, lead: {}, record: vi.fn(async () => undefined) });
+
+test('writer retries receive a useful reformulation instruction without exposing customer data in the validation error', async () => {
+  const at = '2026-12-02T12:00:00.000Z';
+  const data = [{ id: 'seed', role: 'lead' as const, content: 'Só para mim, 58 anos, São Gonçalo', messageAt: at }];
+  const previous = mergeInterpretation(initialState(), interpretation({ beneficiaryCount: 1,
+    beneficiaries: [{ id: 'self', label: 'titular', age: 58 }], city: 'São Gonçalo', state: 'RJ' }, data), data, at);
+  previous.cursor = { id: 'seed', receivedAt: at };
+  previous.lastQuestion = 'companyPresence'; previous.asked.companyPresence = 1;
+  const messages = [{ id: 'question', role: 'ai' as const, content: 'Você tem CNPJ ou MEI ativo?', messageAt: '2026-12-02T12:00:01Z' },
+    { id: 'synthetic-1', role: 'lead' as const, content: 'Como assim?', messageAt: '2026-12-02T12:00:02Z' }];
+  vi.mocked(generateTextForFeature).mockImplementation(async options => {
+    if (options.maxTokens === 3200) return result(JSON.stringify(interpretation({}, messages)));
+    const rejected = options.validateOutput?.(JSON.stringify({ text: 'Você tem CNPJ ou MEI ativo?', commercialClaims: [] }));
+    expect(rejected).toMatchObject({ valid: false, stopReason: 'invalid_output', message: expect.stringContaining('Reformule') });
+    expect(rejected?.message).not.toContain('Como assim?');
+    const text = JSON.stringify({ text: 'Você tem alguma empresa no seu nome ou trabalha como MEI?', commercialClaims: [] });
+    expect(options.validateOutput?.(text).valid).toBe(true);
+    return result(text);
+  });
+  const turn = await generateAttendanceTurn({ ...params(), messages, previousMemory: { attendanceV2: previous } });
+  expect(turn.handoffCode).toBeNull();
+  expect(turn.memoryAfterSend.attendanceV2).toMatchObject({ asked: { companyPresence: 2 } });
+});
 
 test('the cloud adapter uses the reviewed profile and style, splits the delivery and reuses the exact prepared envelopes after a config change', async () => {
   const messages = [{ id: 'synthetic-1', role: 'lead' as const, content: 'Só para mim', messageAt: '2026-11-15T00:00:00Z' }];

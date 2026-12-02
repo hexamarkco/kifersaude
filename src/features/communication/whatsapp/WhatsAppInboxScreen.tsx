@@ -2476,6 +2476,11 @@ export default function WhatsAppInboxScreen() {
           starringMessageIds={starringMessageIds}
           deletingMessageId={deletingMessageId}
           onCloseMessageActionMenu={closeMessageActionMenu}
+          onTranscribeAudio={(message) => {
+            closeMessageActionMenu();
+            void handleTranscribeMessage(message);
+          }}
+          onOpenReactionPicker={handleToggleReactionPicker}
           onOpenMessageDetails={handleOpenMessageDetails}
           onReplyToMessage={handleReplyToMessage}
           onOpenForwardMessageModal={handleOpenForwardMessageModal}

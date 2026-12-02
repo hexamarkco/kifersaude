@@ -57,7 +57,7 @@ test('usa opções do DS e preserva navegação e ações do menu de mensagem', 
     assert.ok(menu);
     assert.equal(menu.querySelector('.kds-button'), null);
     const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    assert.deepEqual(items.map(item => item.textContent?.trim()), [
+    assert.deepEqual(items.map(item => item.getAttribute('aria-label')), [
       'Responder mensagem', 'Encaminhar mensagem', 'Estrelar mensagem',
     ]);
     act(() => {
@@ -87,14 +87,14 @@ test('mantém a exclusão como ação destrutiva e bloqueia ações em andamento
   />);
   try {
     const items = [...document.body.querySelectorAll<HTMLButtonElement>('[aria-label="Menu da mensagem"] [role="menuitem"]')];
-    const deletion = items.find(item => item.textContent?.includes('Apagar mensagem'));
-    const star = items.find(item => item.textContent?.includes('Estrelar mensagem'));
+    const deletion = items.find(item => item.getAttribute('aria-label') === 'Apagar mensagem');
+    const star = items.find(item => item.getAttribute('aria-label') === 'Estrelar mensagem');
     assert.ok(deletion);
     assert.ok(star);
     assert.ok(deletion.classList.contains('kds-record-action-danger'));
     assert.equal(deletion.disabled, true);
     assert.equal(star.disabled, true);
-    assert.ok(items.some(item => item.textContent?.includes('Editar mensagem')));
+    assert.ok(items.some(item => item.getAttribute('aria-label') === 'Editar mensagem'));
     act(() => deletion.click());
     assert.deepEqual(deleted, []);
   } finally {

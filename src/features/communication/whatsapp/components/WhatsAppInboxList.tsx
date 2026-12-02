@@ -143,7 +143,7 @@ export function WhatsAppGalleryMediaTile({
 }) {
   const { mediaUrl, loading, error } = useResolvedMediaUrl(message);
   const normalizedKind = isVideoLikeMessageType(message.message_type) ? 'video' : 'image';
-  const baseClassName = `relative block overflow-hidden rounded-[var(--kds-radius-lg)] bg-[var(--bg-inset)] ${className ?? ''}`.trim();
+  const baseClassName = `kds-inbox-media ${className ?? ''}`.trim();
 
   if (normalizedKind === 'image') {
     return (
@@ -182,13 +182,8 @@ export function WhatsAppGalleryMediaTile({
           <Video muted playsInline preload="metadata" className="h-full w-full object-cover">
             <source src={mediaUrl} type={message.media_mime_type || undefined} />
           </Video>
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-[var(--overlay)] px-3 py-2 text-xs font-medium text-[var(--text-on-brand)]">
-            <span className="inline-flex items-center gap-1.5 truncate">
-              <Play className="h-3.5 w-3.5 fill-current" />
-              <span className="truncate">{secondaryLabel}</span>
-            </span>
-            {overlayLabel ? <span className="text-sm font-semibold">{overlayLabel}</span> : null}
-          </div>
+          <span className="kds-inbox-video-play"><Play aria-hidden="true" /></span>
+          <span className="kds-inbox-video-label">{overlayLabel || (message.message_type === 'gif' ? 'GIF' : secondaryLabel)}</span>
         </ActionSurface>
       ) : (
         <div className="flex h-full items-center justify-center text-sm text-[var(--text-muted)]">
@@ -217,9 +212,8 @@ export function WhatsAppMediaGroupBody({
   const hiddenCount = Math.max(0, messages.length - visibleMessages.length);
 
   return (
-    <div className="grid w-[13.75rem] max-w-full grid-cols-2 gap-1.5">
+    <div className="kds-inbox-album">
       {visibleMessages.map((message, index) => {
-        const isWideHero = messages.length === 3 && index === 0;
         const overlayLabel = hiddenCount > 0 && index === visibleMessages.length - 1 ? `+${hiddenCount}` : undefined;
 
         return (
@@ -227,7 +221,7 @@ export function WhatsAppMediaGroupBody({
             key={message.id}
             message={message}
             onOpenImage={onOpenImage}
-            className={isWideHero ? 'col-span-2 aspect-[16/9]' : 'aspect-square'}
+            className={visibleMessages.length % 2 === 1 && index === visibleMessages.length - 1 ? 'col-span-2' : undefined}
             overlayLabel={overlayLabel}
             mediaSending={message.id === mediaSendingMessageId}
             mediaSendingProgress={message.id === mediaSendingMessageId ? mediaSendingProgress : null}

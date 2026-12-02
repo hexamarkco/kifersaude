@@ -46,7 +46,9 @@ export async function generateAttendanceTurn(params: {
           promptCacheKey: `autonomous-v2-${request.stage}-${params.deployment?.version ?? '2026-11-14'}`,
           validateOutput: (text) => {
             try { request.validate(text); return { valid: true }; }
-            catch { return { valid: false, stopReason: 'invalid_output', message: 'Saída incompatível com o contrato V2. Corrija JSON, evidências e ação autorizada.' }; }
+            catch (error) { return { valid: false, stopReason: 'invalid_output', message: error instanceof Error
+              && error.message.startsWith('Reformule a pergunta que ficou sem resposta') ? error.message
+              : 'Saída incompatível com o contrato V2. Corrija JSON, evidências e ação autorizada.' }; }
           },
         });
         durationMs += result.durationMs;

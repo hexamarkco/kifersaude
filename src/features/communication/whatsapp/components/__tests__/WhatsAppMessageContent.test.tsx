@@ -103,6 +103,29 @@ test('oferece uma nova tentativa quando a mídia ainda não foi carregada', () =
   }
 });
 
+for (const messageType of ['audio', 'voice']) {
+  test(`mostra o formato do player enquanto carrega ${messageType}`, () => {
+    mediaState.mediaUrl = null;
+    mediaState.loading = true;
+    mediaState.error = null;
+    const view = renderMediaMessage(messageType);
+
+    try {
+      const player = view.container.querySelector('.kds-inbox-audio');
+      assert.ok(player);
+      assert.equal(player.querySelector('[role="status"]')?.textContent, 'Carregando áudio…');
+      assert.ok(player.textContent?.includes(messageType === 'voice' ? 'Mensagem de voz' : 'arquivo.mp3'));
+      assert.ok(player.querySelector('.kds-inbox-audio-wave span'));
+      assert.equal(player.querySelectorAll('button:disabled').length, 3);
+      assert.equal(view.container.querySelector('.kds-inbox-media-skeleton'), null);
+      assert.equal(view.container.querySelector('audio'), null);
+    } finally {
+      view.unmount();
+      mediaState.loading = false;
+    }
+  });
+}
+
 for (const messageType of ['video', 'audio', 'document']) {
   test(`permite tentar carregar novamente um arquivo de ${messageType} indisponível`, () => {
     mediaState.mediaUrl = null;

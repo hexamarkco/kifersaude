@@ -222,10 +222,10 @@ export function WhatsAppAudioPlayerCard({
     </Button>
   ) : null;
 
-  if (!mediaUrl) {
+  if (!mediaUrl && !loading) {
     return (
       <div className="relative">
-        <MediaState label="Áudio indisponível" loading={loading} error={error} retryable={retryable} retry={onRetryMedia} icon={MicOff} />
+        <MediaState label="Áudio indisponível" loading={false} error={error} retryable={retryable} retry={onRetryMedia} icon={MicOff} />
         {transcriptionAction}
         <MediaSendingOverlay active={mediaSending} progress={mediaSendingProgress} onCancel={onCancelMediaUpload} />
       </div>
@@ -234,16 +234,20 @@ export function WhatsAppAudioPlayerCard({
 
   return (
     <div className="relative">
-      <Audio ref={audioRef} preload="metadata">
-        <source src={mediaUrl} type={mediaMimeType || undefined} />
-      </Audio>
+      {mediaUrl && (
+        <Audio ref={audioRef} preload="metadata">
+          <source src={mediaUrl} type={mediaMimeType || undefined} />
+        </Audio>
+      )}
       <div className="kds-inbox-audio">
         <ActionSurface variant="plain" padding="none" type="button" onClick={handleTogglePlayback}
+          disabled={!mediaUrl}
           className="kds-inbox-audio-play" aria-label={isPlaying ? 'Pausar áudio' : 'Reproduzir áudio'}>
           {isPlaying ? <Pause size={17} /> : <Play size={17} />}
         </ActionSurface>
         <div className="min-w-0 flex-1">
           <ActionSurface variant="plain" padding="none" type="button" className="kds-inbox-audio-wave"
+            disabled={!mediaUrl}
             onClick={handleSeek}
             aria-label={`Reproduzir áudio a partir de uma posição. Posição atual: ${formatDurationLabel(Math.round(currentTime))} de ${formatBubbleDuration(Math.round(duration))}`}>
             {waveformBars.map((height, index) => (
@@ -252,11 +256,16 @@ export function WhatsAppAudioPlayerCard({
           </ActionSurface>
           <Text className="kds-inbox-audio-info">
             {kind === 'voice' ? 'Mensagem de voz' : fileName || 'Arquivo de áudio'} ·{' '}
-            {currentTime > 0 ? `${formatBubbleDuration(Math.floor(currentTime))} / ` : ''}
-            {formatBubbleDuration(Math.round(duration))}
+            {mediaUrl ? (
+              <>
+                {currentTime > 0 ? `${formatBubbleDuration(Math.floor(currentTime))} / ` : ''}
+                {formatBubbleDuration(Math.round(duration))}
+              </>
+            ) : <span role="status">Carregando áudio…</span>}
           </Text>
         </div>
         <Button variant="text" size="sm" type="button" onClick={handleCyclePlaybackRate} className="kds-inbox-inline-action"
+          disabled={!mediaUrl}
           aria-label={`Velocidade de reprodução: ${formatPlaybackRate(playbackRate)}. Clique para mudar`}>
           {formatPlaybackRate(playbackRate)}
         </Button>

@@ -51,7 +51,7 @@ test('mantém os controles da Uazapi no painel e usa o diagnóstico do provedor 
     const recover = buttons.find((button) => button.textContent === 'Importar últimas 24 horas');
     assert.ok(recover);
     await act(async () => { recover.click(); });
-    assert.deepEqual(mock.calls.at(-1), { action: 'recoverHistory', options: { revision: 3, pairWithChannelPhone: false } });
+    assert.deepEqual(mock.calls[mock.calls.length - 1], { action: 'recoverHistory', options: { revision: 3, pairWithChannelPhone: false } });
   } finally {
     view.unmount();
   }

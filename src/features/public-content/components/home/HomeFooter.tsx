@@ -40,7 +40,7 @@ export default function HomeFooter({
             <ul>
               {homeNavigation.map(({ section, label }) => (
                 <li key={section}>
-                  <TextLink href={`${homepagePrefix}#${section}`}>{label}</TextLink>
+                  <TextLink href={section === "blog" ? "/blog" : `${homepagePrefix}#${section}`}>{label}</TextLink>
                 </li>
               ))}
             </ul>

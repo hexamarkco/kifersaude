@@ -516,7 +516,7 @@ export default function WhatsAppChatFilesDrawer({ chatId, chatDisplayName, isOpe
         description="Encontre as mídias e os documentos compartilhados neste atendimento." onClose={onClose} />
       <DrawerBody className="comm-whatsapp-chat-files-body">
         <div className="comm-whatsapp-chat-files-filter">
-          <Tabs variant="underline" items={mediaFilters} value={mediaType} onChange={setMediaType} ariaLabel="Filtrar arquivos por tipo" />
+          <Tabs selection variant="underline" items={mediaFilters} value={mediaType} onChange={setMediaType} ariaLabel="Filtrar arquivos por tipo" />
         </div>
 
         {<LoadingState active={loading} label="Carregando arquivos da conversa" placeholder={<RecordListSkeleton />} fallback={() => error ? (

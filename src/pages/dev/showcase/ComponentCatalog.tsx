@@ -110,6 +110,7 @@ import {
   SummaryCard,
   Surface,
   Switch,
+  TabPanel,
   Tabs,
   TaskCard,
   Text,
@@ -151,8 +152,10 @@ export default function ComponentCatalog() {
           items={componentGroups}
           value={group}
           onChange={setGroup}
+          panelId="showcase-category"
         />
       </div>
+      <TabPanel id="showcase-category" value={group} className="kds-view-panel">
       {group === 'actions' && <Actions />}
       {group === 'forms' && <Forms />}
       {group === 'navigation' && <Navigation />}
@@ -160,6 +163,7 @@ export default function ComponentCatalog() {
       {group === 'feedback' && <Feedback />}
       {group === 'overlays' && <Overlays />}
       {group === 'application' && <ApplicationComponents />}
+      </TabPanel>
     </>
   );
 }
@@ -900,23 +904,25 @@ function Navigation() {
           wide
         >
           {(['underline', 'pill', 'rail'] as const).map((variant) => (
-            <Tabs
-              key={variant}
-              variant={variant}
-              ariaLabel={`Abas em estilo ${variant}`}
-              items={[
-                ...items,
-                { id: 'disabled', label: 'Indisponível', disabled: true },
-              ]}
-              value={tab}
-              onChange={setTab}
-            />
+            <div key={variant} className="space-y-2">
+              <Tabs
+                variant={variant}
+                ariaLabel={`Abas em estilo ${variant}`}
+                items={[
+                  ...items,
+                  { id: 'disabled', label: 'Indisponível', disabled: true },
+                ]}
+                value={tab}
+                onChange={setTab}
+                panelId={`showcase-tabs-${variant}`}
+              />
+              <TabPanel id={`showcase-tabs-${variant}`} value={tab}>
+                <Surface variant="muted" padding="sm">
+                  <Text>Conteúdo da aba {items.find((item) => item.id === tab)?.label}.</Text>
+                </Surface>
+              </TabPanel>
+            </div>
           ))}
-          <Surface variant="muted" padding="sm">
-            <Text>
-              Conteúdo da aba: {items.find((item) => item.id === tab)?.label}.
-            </Text>
-          </Surface>
         </Specimen>
         <Specimen
           title="Paginação"

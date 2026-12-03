@@ -51,6 +51,7 @@ import {
   DialogTitle,
   Drawer,
   DrawerBody,
+  TabPanel,
   Tabs,
   DialogFooter,
   DrawerHeader,
@@ -1666,7 +1667,8 @@ export default function ContractDetails({
               {isDrawer ? documents.filter((doc) => getDocumentTab(doc.nome_arquivo ?? '') === documentTab).length : documents.length} arquivo(s)
             </span>
           </div>
-          {isDrawer && <Tabs items={CONTRACT_DOCUMENT_TABS} value={documentTab} onChange={setDocumentTab} size="sm" className="kds-contract-document-tabs" ariaLabel="Categorias de arquivos" />}
+          {isDrawer && <Tabs items={CONTRACT_DOCUMENT_TABS} value={documentTab} onChange={setDocumentTab} size="sm" className="kds-contract-document-tabs" ariaLabel="Categorias de arquivos" panelId={`contract-${contract.id}-document-view`} />}
+          <TabPanel id={`contract-${contract.id}-document-view`} value={documentTab} hasTabs={isDrawer}>
           {documentsLoadError ? (
             <Alert tone="danger" role="alert" className="items-start">
               <div className="flex items-start gap-2">
@@ -1718,6 +1720,7 @@ export default function ContractDetails({
             )}
           </div>
           )}
+          </TabPanel>
         </div>
 
         <div id={`contract-${contract.id}-history`} hidden={isDrawer && detailTab !== 'history'} className="kds-contract-detail-section mb-6">
@@ -2048,9 +2051,9 @@ export default function ContractDetails({
             <Button variant="secondary" size="sm" onClick={() => void loadData()}><RefreshCw className="kds-control-icon" aria-hidden="true" />Atualizar</Button>
           </div>
         </div>
-        <Tabs items={CONTRACT_DETAIL_TABS} value={detailTab} onChange={setDetailTab} size="sm" className="kds-contract-detail-tabs" ariaLabel="Seções do contrato" />
+        <Tabs items={CONTRACT_DETAIL_TABS} value={detailTab} onChange={setDetailTab} size="sm" className="kds-contract-detail-tabs" ariaLabel="Seções do contrato" panelId={`contract-${contract.id}-detail-view`} />
         <DrawerBody key={contract.id}>
-          <div className="kds-contract-detail-content">{detailContent}</div>
+          <TabPanel id={`contract-${contract.id}-detail-view`} value={detailTab} className="kds-contract-detail-content">{detailContent}</TabPanel>
         </DrawerBody>
       </Drawer>
     );

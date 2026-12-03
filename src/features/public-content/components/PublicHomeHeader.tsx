@@ -18,11 +18,13 @@ import {
 const navigationItems = homeNavigation;
 
 type PublicHomeHeaderProps = {
+  blogActive?: boolean;
   onNavigate?: (section: string) => void;
   onRequestQuote?: () => void;
 };
 
 export default function PublicHomeHeader({
+  blogActive = false,
   onNavigate,
   onRequestQuote,
 }: PublicHomeHeaderProps) {
@@ -56,7 +58,7 @@ export default function PublicHomeHeader({
   };
 
   const navigate = (event: MouseEvent<HTMLAnchorElement>, section: string) => {
-    if (!onNavigate) return;
+    if (section === "blog" || !onNavigate) return;
     event.preventDefault();
     closeMenuAndRun(() => onNavigate(section));
   };
@@ -64,7 +66,7 @@ export default function PublicHomeHeader({
   const requestQuote = () => {
     if (onRequestQuote) closeMenuAndRun(onRequestQuote);
   };
-  const homeSectionHref = (section: string) => `${onNavigate ? "" : "/"}#${section}`;
+  const homeSectionHref = (section: string) => section === "blog" ? "/blog" : `${onNavigate ? "" : "/"}#${section}`;
 
   return (
     <>
@@ -84,6 +86,7 @@ export default function PublicHomeHeader({
               <TextLink
                 key={section}
                 href={homeSectionHref(section)}
+                aria-current={blogActive && section === "blog" ? "location" : undefined}
                 onClick={(event) => navigate(event, section)}
               >
                 {label}
@@ -143,6 +146,7 @@ export default function PublicHomeHeader({
               <TextLink
                 key={section}
                 href={homeSectionHref(section)}
+                aria-current={blogActive && section === "blog" ? "location" : undefined}
                 onClick={(event) => navigate(event, section)}
               >
                 {label}

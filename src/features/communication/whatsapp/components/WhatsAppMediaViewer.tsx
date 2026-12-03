@@ -1,7 +1,6 @@
-import { LoadingState, ButtonGroup, Video, Image, Text, TextLink, useDesignSystemAppearance } from '../../../../design-system';
+import { LoadingState, ButtonGroup, Dialog, Video, Image, Text, TextLink } from '../../../../design-system';
 import { ActionSurface, IconButton, Button } from '../../../../design-system';
-import { useCallback, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useRef, type KeyboardEvent } from 'react';
 import { ChevronLeft, ChevronRight, Download, Play, RotateCw, X, ZoomIn, ZoomOut } from 'lucide-react';
 
 import type { CommWhatsAppMessage } from '../domain/types';
@@ -64,7 +63,6 @@ export function WhatsAppMediaViewer({
   onSelect: (messageId: string) => void;
   onClose: () => void;
 }) {
-  const appearance = useDesignSystemAppearance();
   const selectedIndex = Math.max(0, messages.findIndex((message) => message.id === selectedMessageId));
   const selectedMessage = messages[selectedIndex] ?? messages[0];
   const { mediaUrl, loading, error, retryable, retry } = useResolvedMediaUrl(selectedMessage);
@@ -91,40 +89,35 @@ export function WhatsAppMediaViewer({
     }
 
     const amount = Math.max(260, target.clientWidth * 0.72);
-    target.scrollBy({ left: direction === 'previous' ? -amount : amount, behavior: 'smooth' });
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollBy({ left: direction === 'previous' ? -amount : amount, behavior: reducedMotion ? 'auto' : 'smooth' });
   }, []);
 
-  useEffect(() => {
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-        return;
-      }
-
-      if (event.key === 'ArrowLeft' && canGoPrevious) {
-        event.preventDefault();
-        goToIndex(selectedIndex - 1);
-      }
-
-      if (event.key === 'ArrowRight' && canGoNext) {
-        event.preventDefault();
-        goToIndex(selectedIndex + 1);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [canGoNext, canGoPrevious, goToIndex, onClose, selectedIndex]);
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.target instanceof HTMLVideoElement) return;
+    if (event.key === 'ArrowLeft' && canGoPrevious) {
+      event.preventDefault();
+      goToIndex(selectedIndex - 1);
+    }
+    if (event.key === 'ArrowRight' && canGoNext) {
+      event.preventDefault();
+      goToIndex(selectedIndex + 1);
+    }
+  };
 
   if (!selectedMessage) {
     return null;
   }
 
-  const isDarkThemeActive = appearance ? appearance.theme === 'dark' : typeof document !== 'undefined'
-    && document.querySelector('.painel-theme')?.classList.contains('theme-dark');
-
-  const viewer = (
-    <div className={`whatsapp-inbox-media-viewer comm-whatsapp-media-viewer modal-theme-host painel-theme kifer-ds ${isDarkThemeActive ? 'theme-dark' : 'theme-light'} ${appearance?.workspace ? 'kds-workspace-theme' : ''} fixed inset-0 z-[2147483000] flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]`} role="dialog" aria-modal="true">
+  return (
+    <Dialog
+      open
+      presentation="fullscreen"
+      className="whatsapp-inbox-media-viewer comm-whatsapp-media-viewer"
+      aria-label="Visualizador de mídia da conversa"
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      onKeyDown={handleKeyDown}
+    >
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="min-w-0 flex-1">
           <Text className="truncate text-sm font-semibold">{selectedAuthor}</Text>
@@ -189,13 +182,14 @@ export function WhatsAppMediaViewer({
             onClick={onClose}
             className="inline-flex items-center justify-center transition"
             aria-label="Fechar"
+            data-dialog-initial-focus
           >
             <X className="" />
           </IconButton>
         </ButtonGroup>
       </header>
 
-      <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4 py-5">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4 py-5">
         {canGoPrevious ? (
           <ActionSurface variant="plain" padding="none"
             type="button"
@@ -251,7 +245,7 @@ export function WhatsAppMediaViewer({
             <ChevronRight className="h-7 w-7" />
           </ActionSurface>
         ) : null}
-      </main>
+      </div>
 
       {messages.length > 1 ? (
         <footer className="whatsapp-inbox-media-viewer-strip relative shrink-0 border-t border-[var(--border-subtle)] px-16 py-2">
@@ -283,8 +277,6 @@ export function WhatsAppMediaViewer({
           </ActionSurface>
         </footer>
       ) : null}
-    </div>
+    </Dialog>
   );
-
-  return typeof document === 'undefined' ? viewer : createPortal(viewer, document.body);
 }

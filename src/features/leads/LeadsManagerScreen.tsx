@@ -31,8 +31,6 @@ import {
   SlidersHorizontal,
   Globe,
   MousePointerClick,
-  List,
-  LayoutGrid,
   MessageCircle,
   FileText,
   Calendar,
@@ -66,7 +64,6 @@ import {
   Alert,
   Badge,
   Field,
-  Tabs,
   Button,
   Checkbox,
   DateTimePicker,
@@ -85,6 +82,7 @@ import {
   TableHeader,
   TableRow,
   Toolbar,
+  TabPanel,
   ToolbarActions,
   ToolbarSearch,
   IconButton,
@@ -1771,7 +1769,6 @@ export default function LeadsManager({
               </Popover>
             </ToolbarActions>
             <span className="kds-workspace-result-count">{filteredLeads.length} {filteredLeads.length === 1 ? 'lead' : 'leads'}</span>
-            <Tabs<LeadsViewMode> items={[{ id: "list", label: "Lista", icon: List }, { id: "kanban", label: "Funil", icon: LayoutGrid }]} value={viewMode} onChange={setViewMode} variant="pill" size="sm" className="kds-leads-toolbar-view" ariaLabel="Alternar visão de leads" />
           </Toolbar>
           {(Boolean(searchTerm.trim()) || filterStatus.length > 0 || filterResponsavel.length > 0 || advancedFilterCount > 0) && (
             <Button className="kds-leads-reset" type="button" variant="text" size="sm" onClick={resetFilters}>Limpar filtros</Button>
@@ -1780,6 +1777,7 @@ export default function LeadsManager({
 
         {advancedFilterPanel}
 
+        <TabPanel id="leads-view" value={viewMode} className="kds-view-panel">
         {viewMode === "kanban" ? (
           <div data-panel-animate>
             <LeadKanbanBoard
@@ -2055,6 +2053,7 @@ export default function LeadsManager({
             )}
           </Surface>
         )}
+        </TabPanel>
         </>}
 
         </>}

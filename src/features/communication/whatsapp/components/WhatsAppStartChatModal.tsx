@@ -13,6 +13,7 @@ import {
   LoadingState, RecordListSkeleton,
   Surface,
   type TabItem,
+  TabPanel,
   Tabs,
 } from '../../../../design-system';
 import { LeadFavoriteBadge } from '../../../../components/LeadFavoriteStar';
@@ -116,10 +117,12 @@ export default function WhatsAppStartChatModal({
           value={source}
           onChange={setSource}
           ariaLabel="Origem do novo chat"
+          panelId="inbox-start-chat-source"
           className="whatsapp-start-chat-source-tabs"
           listClassName="whatsapp-start-chat-source-tabs-list"
         />
 
+        <TabPanel id="inbox-start-chat-source" value={source}>
         {source === 'manual' ? (
           <div className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-col gap-2">
@@ -249,6 +252,7 @@ export default function WhatsAppStartChatModal({
             </Surface>
           </div>
         )}
+        </TabPanel>
       </div>
     </WhatsAppInboxDialog>
   );

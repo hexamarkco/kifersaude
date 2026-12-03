@@ -12,6 +12,7 @@
   --workspace-header-height: 4.5rem;
   --workspace-mobile-header-height: 3.75rem;
   --layer-workspace-header: 30;
+  --layer-fullscreen-dialog: 2147483000;
   --page-max-width: 100rem;
   --border-width: 1px;
   --control-line-height: 1.2;
@@ -21,7 +22,9 @@
   --calendar-touch-target: 2.25rem;
   --radius-control: var(--radius-md);
   --radius-control-group: calc(var(--radius-control) + var(--space-1));
-  --radius-control-inset: calc(var(--radius-control) - 1px);
+  --radius-control-inset: max(0px, calc(var(--radius-control) - var(--border-width)));
+  --icon-stroke-navigation: 1.7;
+  --icon-stroke-control: 2;
   --radius-panel: var(--radius-lg);
   --radius-dialog: var(--radius-xl);
   --dialog-width-sm: 28rem;
@@ -819,6 +822,10 @@
   width: var(--kds-control-icon, var(--control-icon-md));
   height: var(--kds-control-icon, var(--control-icon-md));
   flex: 0 0 auto;
+}
+
+.painel-theme.kds-workspace-theme :is(.kds-control-icon, .kds-button > svg, .kds-button-content > svg, .kds-tab > svg).lucide {
+  stroke-width: var(--icon-stroke-control);
 }
 
 .kds-button {

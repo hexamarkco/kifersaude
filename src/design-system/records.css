@@ -500,8 +500,6 @@
 }
 .painel-theme.kifer-ds.kds-workspace-theme .kds-leads-search-toolbar :is(.kds-input,.kds-filter-trigger,.kds-button,.kds-tab) { font: var(--type-toolbar-control); }
 .painel-theme.kifer-ds.kds-workspace-theme .kds-leads-search-toolbar .kds-workspace-result-count { font: var(--type-toolbar-caption); }
-.kds-leads-toolbar-view { flex: none; }
-.kds-leads-toolbar-view .kds-tabs-list { padding: var(--space-1); gap: var(--space-1); border-radius: var(--radius-control); }
 .kds-leads-view-tabs .kds-tab { font: var(--type-record-body); }
 .kds-record-owner { display: flex; align-items: center; min-width: 0; gap: var(--space-2); }
 .painel-theme.kifer-ds.kds-workspace-theme .kds-leads-results .kds-record-actions .kds-button { border-color: transparent; background: transparent; box-shadow: none; }
@@ -557,7 +555,6 @@
   .painel-theme.kifer-ds.kds-workspace-theme .kds-leads-search-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; }
   .painel-theme.kifer-ds.kds-workspace-theme .kds-leads-search-toolbar :is(.kds-toolbar-search,.kds-leads-toolbar-actions) { grid-column: 1 / -1; width: 100%; }
   .kds-leads-search-toolbar .kds-workspace-result-count { margin: 0; justify-self: start; }
-  .kds-leads-toolbar-view { justify-self: end; }
   .kds-record-entity-summary { padding: var(--space-4) var(--dialog-inline-padding); }
   .kds-record-entity-title { font-size: 1.3125rem; }
   .kds-lead-form-dialog .kds-dialog-footer-note { flex: 1 0 100%; }

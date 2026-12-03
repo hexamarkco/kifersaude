@@ -38,6 +38,7 @@ import {
   Select,
   Surface,
   Switch,
+  TabPanel,
   Tabs,
   useDesignSystemAppearance,
   type TabItem,
@@ -616,9 +617,11 @@ export default function SystemSettingsScreen() {
                           variant="underline"
                           size="md"
                           ariaLabel="Categorias das configurações de leads"
+                          panelId="settings-lead-category"
                           listClassName="flex-nowrap overflow-x-auto"
                           triggerClassName="shrink-0 whitespace-nowrap"
                         />
+                        <TabPanel id="settings-lead-category" value={activeLeadConfigurationId}>
                         {activeLeadConfigurationId === "status" && <LeadStatusManager />}
                         {activeLeadConfigurationId === "origins" && <LeadOriginsManager />}
                         {activeLeadConfigurationId.startsWith("manager:") && (() => {
@@ -634,6 +637,7 @@ export default function SystemSettingsScreen() {
                             />
                           ) : null;
                         })()}
+                        </TabPanel>
                       </>
                     ) : (
                         <Surface variant="muted" padding="md" className="border-dashed text-center text-sm">
@@ -671,9 +675,11 @@ export default function SystemSettingsScreen() {
                         variant="underline"
                         size="md"
                         ariaLabel="Categorias das configurações de contratos"
+                        panelId="settings-contract-category"
                         listClassName="flex-nowrap overflow-x-auto"
                         triggerClassName="shrink-0 whitespace-nowrap"
                       />
+                      <TabPanel id="settings-contract-category" value={activeContractConfigurationId}>
                       {(() => {
                         const manager = visibleContractManagers.find(
                           (item) => item.category === activeContractConfigurationId,
@@ -692,6 +698,7 @@ export default function SystemSettingsScreen() {
                           />
                         ) : null;
                       })()}
+                      </TabPanel>
                     </div>
                   ) : (
                       <Surface variant="muted" padding="md" className="border-dashed text-center text-sm">

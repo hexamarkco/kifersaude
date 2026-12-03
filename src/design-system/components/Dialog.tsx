@@ -7,7 +7,7 @@ import { useDesignSystemAppearance } from '../appearanceContext';
 import InfoTooltip from './InfoTooltip';
 
 export type DialogSize = 'sm' | 'md' | 'form' | 'lg' | 'xl' | 'wide' | 'full';
-export type DialogPresentation = 'standard' | 'workspace';
+export type DialogPresentation = 'standard' | 'workspace' | 'fullscreen';
 
 export type DialogProps = HTMLAttributes<HTMLDivElement> & {
   open: boolean;
@@ -43,6 +43,7 @@ const focusableSelector = [
   'input:not([disabled]):not([tabindex="-1"]):not([aria-hidden="true"])',
   'select:not([disabled]):not([tabindex="-1"]):not([aria-hidden="true"])',
   'textarea:not([disabled]):not([tabindex="-1"]):not([aria-hidden="true"])',
+  'video[controls]:not([tabindex="-1"]):not([aria-hidden="true"])',
   '[tabindex]:not([tabindex="-1"]):not([aria-hidden="true"])',
 ].join(',');
 
@@ -78,7 +79,8 @@ export function Dialog({
         : null;
       const contentTarget = Array.from(content?.querySelectorAll<HTMLElement>(focusableSelector) ?? [])
         .find((element) => !element.matches('.kds-info-trigger, input[type="hidden"]') && !element.closest('[hidden]'));
-      const focusTarget = contentTarget
+      const focusTarget = dialog.querySelector<HTMLElement>('[data-dialog-initial-focus]:not(:disabled)')
+        ?? contentTarget
         ?? (initialFocus === 'first-content'
           ? null
           : dialog.querySelector<HTMLElement>(focusableSelector));
@@ -121,7 +123,10 @@ export function Dialog({
 
       const first = focusableElements[0];
       const last = focusableElements[focusableElements.length - 1];
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      if (!dialog.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -153,6 +158,7 @@ export function Dialog({
     <div
       className={cx(
         'kds-dialog-overlay modal-theme-host painel-theme kifer-ds',
+        presentation === 'fullscreen' && 'kds-dialog-overlay-fullscreen',
         isDarkThemeActive ? 'theme-dark' : 'theme-light',
         appearance && 'kds-operational',
         appearance?.workspace && 'kds-workspace-theme',
@@ -162,7 +168,7 @@ export function Dialog({
         className="kds-dialog-backdrop"
         onClick={() => closeOnOverlay && onOpenChange(false)}
       />
-      <div className="kds-dialog-container">
+      <div className={cx('kds-dialog-container', presentation === 'fullscreen' && 'kds-dialog-container-fullscreen')}>
         <div
           ref={dialogRef}
           data-size={size}
@@ -170,7 +176,12 @@ export function Dialog({
           aria-modal="true"
           aria-labelledby={props['aria-label'] ? undefined : titleId}
           tabIndex={props.tabIndex ?? -1}
-          className={cx('kds-dialog', presentation === 'workspace' && 'kds-dialog-workspace', sizeClasses[size], className)}
+          className={cx(
+            'kds-dialog',
+            presentation === 'workspace' && 'kds-dialog-workspace',
+            presentation === 'fullscreen' ? 'kds-dialog-fullscreen' : sizeClasses[size],
+            className,
+          )}
           onClick={(e) => e.stopPropagation()}
           {...props}
         >

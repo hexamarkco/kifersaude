@@ -80,7 +80,7 @@ function CalendarGridSkeleton({ tone }: { tone: 'success' | 'info' }) {
 
 export function PanelBootSkeleton() {
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] p-3 sm:p-6">
+    <div className="kds-app-loading-screen bg-[var(--bg-canvas)] p-3 sm:p-6">
       <div className="mx-auto flex max-w-[1440px] gap-4">
         <aside className="kds-card kds-card-strong hidden h-[calc(100vh-3rem)] w-64 shrink-0 p-4 lg:flex lg:flex-col">
           <div className="mb-6 flex items-center gap-3">

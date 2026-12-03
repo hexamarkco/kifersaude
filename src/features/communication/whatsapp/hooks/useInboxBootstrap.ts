@@ -26,7 +26,9 @@ export const useInboxBootstrap = ({
       }
     };
 
-    void bootstrap();
+    queueMicrotask(() => {
+      if (active) void bootstrap();
+    });
 
     return () => {
       active = false;

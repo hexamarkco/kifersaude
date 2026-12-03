@@ -65,6 +65,7 @@ export function LeadsHeader({
         size="sm"
         className="kds-leads-view-tabs"
         ariaLabel="Visões de leads"
+        panelId="leads-view"
       />
     </PageHeader>
   );

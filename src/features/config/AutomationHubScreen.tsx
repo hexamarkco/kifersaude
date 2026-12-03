@@ -5,7 +5,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useConfig } from "../../contexts/ConfigContext";
 import {
   Alert, Breadcrumb, BreadcrumbItem, BreadcrumbSeparator, Button, Card, CardIcon,
-  PageHeader, SectionHeader, Tabs,
+  PageHeader, SectionHeader, TabPanel, Tabs,
 } from "../../design-system";
 import AiConfigScreen from "./ai/AiConfigScreen";
 import AutoContactFlowSettingsScreen from "./automation/AutoContactFlowSettingsScreen";
@@ -89,11 +89,14 @@ export default function AutomationHubScreen() {
             onChange={(next) => openSection(next)}
             variant="underline"
             ariaLabel="Seções de Automações e IA"
+            panelId="automation-hub-view"
+            showScrollHint
             listClassName="kds-automation-hub-tabs"
             triggerClassName="shrink-0 whitespace-nowrap"
           />
         </PageHeader>
       )}
+      <TabPanel id="automation-hub-view" value={current.id} hasTabs={!editingFlow} className="kds-view-panel">
       {current.id === "overview" && (canViewFlows || canViewAi) && (
         <div className="kds-automation-summary-grid">
           {visibleSections.filter(({ id }) => id === "automation" || (id === "ai" && canViewAi)).map(({ id, label, icon: Icon, description }) => (
@@ -115,6 +118,7 @@ export default function AutomationHubScreen() {
       {canViewIntegrations && (current.id === "overview" || current.id === "whatsapp" || current.id === "meta" || current.id === "tracking") && (
         <IntegrationsScreen section={current.id} onOpen={openSection} />
       )}
+      </TabPanel>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConfig } from '../../contexts/ConfigContext';
-import { PageHeader, Tabs, type TabItem } from '../../design-system';
+import { PageHeader, TabPanel, Tabs, type TabItem } from '../../design-system';
 import { TeamProduction } from '../production';
 import CommissionCalendarScreen from "./CommissionCalendarScreen";
 
@@ -30,18 +30,20 @@ export default function FinanceiroComissoesScreen() {
   if (canViewProduction) tabs.push({ id: 'production', label: 'Produção' });
   const header = (
     <PageHeader {...headings[activeView]} className="kds-finance-page-header" descriptionPlacement="visible">
-      <Tabs items={tabs} value={activeView} onChange={setView} variant="underline" className="kds-finance-view-tabs" ariaLabel="Visões do financeiro" />
+      <Tabs items={tabs} value={activeView} onChange={setView} variant="underline" className="kds-finance-view-tabs" ariaLabel="Visões do financeiro" panelId="finance-view" />
     </PageHeader>
   );
 
   return activeView === 'production' ? (
     <div className="panel-page-shell kds-finance-page">
       {header}
-      <TeamProduction appearance="finance" onNavigateToLead={(id) => {
-        if (canViewLeads) navigate({ pathname: '/painel/leads', search: new URLSearchParams({ busca: id }).toString() });
-      }} />
+      <TabPanel id="finance-view" value={activeView}>
+        <TeamProduction appearance="finance" onNavigateToLead={(id) => {
+          if (canViewLeads) navigate({ pathname: '/painel/leads', search: new URLSearchParams({ busca: id }).toString() });
+        }} />
+      </TabPanel>
     </div>
-  ) : <CommissionCalendarScreen view={activeView} header={header} onOpenContract={canViewContracts ? (code) => {
+  ) : <CommissionCalendarScreen view={activeView} header={header} panelId="finance-view" onOpenContract={canViewContracts ? (code) => {
     navigate({ pathname: '/painel/contratos', search: new URLSearchParams({ busca: code }).toString() });
   } : undefined} />;
 }

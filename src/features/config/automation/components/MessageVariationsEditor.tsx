@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { Button, IconButton, Tabs, Text } from '../../../../design-system';
+import { Button, IconButton, TabPanel, Tabs, Text } from '../../../../design-system';
 import { getAutoContactFlowMessageItems, type AutoContactFlowStep, type AutoContactTemplate } from '../../../../lib/autoContactService';
 import { MessageListEditor } from './MessageListEditor';
 
@@ -18,6 +18,7 @@ export function MessageVariationsEditor(props: Props) {
 
 function VariationEditor({ step, messageTemplates, onUpdate, onPreviewAiMessage }: Props) {
   const [selectedId, setSelectedId] = useState('primary');
+  const panelId = useId();
   const variations = step.messageVariations ?? [];
   const selected = variations.find((variation) => variation.id === selectedId);
   const activeId = selected?.id ?? 'primary';
@@ -46,9 +47,11 @@ function VariationEditor({ step, messageTemplates, onUpdate, onPreviewAiMessage 
         items={[{ id: 'primary' }, ...variations].map((variation, index) => ({ id: variation.id, label: `Variação ${index + 1}` }))}
         value={activeId} onChange={setSelectedId} size="sm" variant="underline"
         ariaLabel="Variações da abordagem" className="min-w-0"
+        panelId={panelId}
         listClassName="flex-nowrap gap-1 overflow-x-auto"
         triggerClassName="shrink-0 whitespace-nowrap"
       />
+      <TabPanel id={panelId} value={activeId} className="min-w-0 space-y-3">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <Text size="xs" tone="muted" aria-live="polite">
           Variação {activeIndex} · {activeMessages.length} {activeMessages.length === 1 ? 'mensagem' : 'mensagens'}
@@ -69,6 +72,7 @@ function VariationEditor({ step, messageTemplates, onUpdate, onPreviewAiMessage 
           : { messages })}
         onPreviewAiMessage={onPreviewAiMessage}
       />
+      </TabPanel>
     </div>
   );
 }

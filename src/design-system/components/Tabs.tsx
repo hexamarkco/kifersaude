@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type HTMLAttributes, type KeyboardEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
+import { useHorizontalScrollHints } from '../hooks/useHorizontalScrollHints';
 import {
   getPanelTabsListClass,
   getPanelTabsTriggerClass,
@@ -30,7 +31,14 @@ export type TabsProps<T extends string> = {
   listClassName?: string;
   triggerClassName?: string;
   ariaLabel?: string;
+  panelId?: string;
+  selection?: boolean;
+  showScrollHint?: boolean;
 };
+
+export function TabPanel({ id, value, hasTabs = true, ...props }: HTMLAttributes<HTMLDivElement> & { id: string; value: string; hasTabs?: boolean }) {
+  return <div id={id} role={hasTabs ? 'tabpanel' : undefined} aria-labelledby={hasTabs ? `${id}-tab-${value}` : undefined} tabIndex={hasTabs ? 0 : undefined} {...props} />;
+}
 
 export default function Tabs<T extends string>({
   items,
@@ -42,10 +50,14 @@ export default function Tabs<T extends string>({
   listClassName,
   triggerClassName,
   ariaLabel,
+  panelId,
+  selection = false,
+  showScrollHint = false,
 }: TabsProps<T>) {
   const triggerRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const activeTriggerRef = useRef<HTMLButtonElement | null>(null);
+  useHorizontalScrollHints(listRef, showScrollHint);
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -59,7 +71,7 @@ export default function Tabs<T extends string>({
       const triggerRect = activeTrigger.getBoundingClientRect();
       if (listRect.width === 0 || triggerRect.width === 0) return;
 
-      const edgeGutter = 4;
+      const edgeGutter = showScrollHint ? 12 : 4;
       const leftOverflow = Math.max(0, listRect.left + edgeGutter - triggerRect.left);
       const rightOverflow = Math.max(0, triggerRect.right - listRect.right + edgeGutter);
       if (leftOverflow > 0) list.scrollLeft = Math.max(0, list.scrollLeft - leftOverflow);
@@ -67,9 +79,15 @@ export default function Tabs<T extends string>({
     };
 
     keepActiveTabVisible();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(keepActiveTabVisible) : null;
+    observer?.observe(list);
+    for (const trigger of list.children) observer?.observe(trigger);
     window.addEventListener('resize', keepActiveTabVisible);
-    return () => window.removeEventListener('resize', keepActiveTabVisible);
-  }, [items, value]);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', keepActiveTabVisible);
+    };
+  }, [items, showScrollHint, value]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -83,15 +101,15 @@ export default function Tabs<T extends string>({
         ? enabled[enabled.length - 1]
         : enabled[(current + (event.key === 'ArrowRight' ? 1 : -1) + enabled.length) % enabled.length];
     const nextItem = items[nextIndex];
-    triggerRefs.current[nextIndex]?.focus();
+    triggerRefs.current[nextIndex]?.focus({ preventScroll: true });
     if (nextItem) onChange(nextItem.id);
   };
 
   return (
-    <div className={className}>
+    <div className={showScrollHint ? ['kds-scroll-hint', className].filter(Boolean).join(' ') : className}>
       <div
         ref={listRef}
-        role="tablist"
+        role={selection ? 'radiogroup' : 'tablist'}
         aria-label={ariaLabel}
         aria-orientation="horizontal"
         className={getPanelTabsListClass(variant, listClassName)}
@@ -108,8 +126,11 @@ export default function Tabs<T extends string>({
               }}
               key={item.id}
               type="button"
-              role="tab"
-              aria-selected={isActive}
+              id={panelId ? `${panelId}-tab-${item.id}` : undefined}
+              role={selection ? 'radio' : 'tab'}
+              aria-controls={panelId}
+              aria-checked={selection ? isActive : undefined}
+              aria-selected={selection ? undefined : isActive}
               disabled={item.disabled}
               onClick={() => onChange(item.id)}
               onKeyDown={(event) => handleKeyDown(event, index)}

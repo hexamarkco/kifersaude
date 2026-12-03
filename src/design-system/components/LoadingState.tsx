@@ -126,7 +126,7 @@ function AppLoadingView({ className, theme }: AppLoadingScreenProps) {
     <DesignSystemProvider
       theme={theme}
       className={cx(
-        'flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4',
+        'kds-app-loading-screen flex items-center justify-center bg-[var(--bg-canvas)] px-4',
         className,
       )}
     >

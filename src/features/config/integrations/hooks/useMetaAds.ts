@@ -29,11 +29,11 @@ export function useMetaAds() {
     return () => { requestState.current++; };
   }, [refresh]);
   const mutate = async (operation: () => Promise<void>, success: string) => {
-    if (mutationLock.current) return;
+    if (mutationLock.current) return false;
     mutationLock.current = true;
     setSaving(true); setMessage(null); setError(null);
-    try { await operation(); setMessage(success); await refresh(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível salvar.'); }
+    try { await operation(); setMessage(success); await refresh(); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível salvar.'); return false; }
     finally { mutationLock.current = false; setSaving(false); }
   };
   return {
@@ -55,9 +55,9 @@ export function useMetaAds() {
     },
     saveForm: (formId: string, commercialField: string, expectedField: string | null) =>
       mutate(() => saveMetaForm(formId, commercialField, expectedField), 'Mapeamento do formulário salvo.'),
-    review: (input: MetaReviewInput) => mutate(() => saveMetaReview(input), input.saleClosed && !input.contractCompleted
+    review: async (input: MetaReviewInput) => { await mutate(() => saveMetaReview(input), input.saleClosed && !input.contractCompleted
       ? 'Venda fechada registrada. Quando cadastrar o contrato, volte para vinculá-lo e confirmar a contratação.'
-      : 'Avaliação comercial registrada.'),
+      : 'Avaliação comercial registrada.'); },
     requeue: (id: string) => mutate(() => requeueMetaReceipt(id), 'Recebimento recolocado na fila. Aguarde o processamento.'),
     requeueEvent: (id: string) => mutate(() => requeueMetaEvent(id), 'Sinal retido para revisão. Uma nova liberação pelo administrador do servidor é necessária antes do envio.'),
   };

@@ -16,6 +16,7 @@ import {
   LoadingState, RecordListSkeleton,
   TableCell,
   TableRow,
+  TabPanel,
   Tabs,
   Text,
   type BadgeTone,
@@ -696,9 +697,11 @@ export default function WhatsAppScheduledMessagesPanel({
                 onChange={setActiveView}
                 variant="underline"
                 ariaLabel="Filtrar mensagens agendadas por situação"
+                panelId="inbox-scheduled-messages"
                 className="whatsapp-inbox-scheduled-tabs" listClassName="overflow-x-auto"
               />
 
+              <TabPanel id="inbox-scheduled-messages" value={activeView} className="kds-view-panel">
               {messages.length === 0 && sequences.length === 0 ? (
                 <EmptyState
                   className="flex-1"
@@ -824,6 +827,7 @@ export default function WhatsAppScheduledMessagesPanel({
               />
                 </>
               )}
+              </TabPanel>
             </>
           )}
       </WhatsAppInboxDialog>

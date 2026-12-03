@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, FileText, Gift, Wallet } from 'lucide-react';
 import {
   Alert, Button, Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, Input,
-  Field, Heading, IconButton, KpiCard, CommissionCalendarSkeleton, PanelAdaptiveLoadingFrame, Select, Surface, Text,
+  Field, Heading, IconButton, KpiCard, CommissionCalendarSkeleton, PanelAdaptiveLoadingFrame, Select, Surface, TabPanel, Text,
 } from '../../design-system';
 import { listActiveCommissionContracts } from './data/commissionRepository';
 import type { CommissionContract } from './domain/types';
@@ -24,10 +24,12 @@ const monthOptions = Array.from({ length: 12 }, (_, month) => ({
 type Props = {
   view: 'forecasts' | 'calendar';
   header: ReactNode;
+  panelId?: string;
   onOpenContract?: (code: string) => void;
 };
 
-export default function CommissionCalendarScreen({ view, header, onOpenContract }: Props) {
+export default function CommissionCalendarScreen({ view, header, panelId, onOpenContract }: Props) {
+  const localPanelId = useId();
   const [contracts, setContracts] = useState<CommissionContract[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +94,7 @@ export default function CommissionCalendarScreen({ view, header, onOpenContract 
   return (
     <div className="panel-page-shell kds-finance-page">
       {header}
+      <TabPanel id={panelId ?? localPanelId} value={view} hasTabs={Boolean(panelId)} className="kds-view-panel">
       {!loading && !error && (
         <section aria-label="Resumo de previsões do mês" className="kds-workspace-record-metrics">
           <KpiCard title="Comissão prevista" icon={<Wallet aria-hidden="true" />} trend={`Previsões de ${monthOptions[month].label}`}
@@ -135,6 +138,7 @@ export default function CommissionCalendarScreen({ view, header, onOpenContract 
           </section>
         )}
       </PanelAdaptiveLoadingFrame>
+      </TabPanel>
       {monthDraft && (
         <Dialog open size="md" className="kds-crm-dialog kds-finance-dialog kds-finance-period-dialog" onOpenChange={(open) => !open && setMonthDraft(null)}>
           <DialogHeader onClose={() => setMonthDraft(null)}>

@@ -1,5 +1,6 @@
 export type * from './domain/types';
 export { default as HomeScreen } from './HomeScreen';
+export { default as ArticleBody } from './components/PublicArticleBody';
 export {
   loadPublicHomeMetrics,
   submitPublicLead,

@@ -20,10 +20,12 @@ import {
   estimateBlogReadTime,
   filterBlogPosts,
   generateBlogSlug,
+  hasBlogContent,
   mapBlogPostToFormData,
 } from "./shared/blogUtils";
-import type { BlogPost } from "./shared/blogTypes";
-import { Badge, BrandWordmark, Button, Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, Field, Heading, Image, Input, RichTextEditor, Text } from '../../design-system';
+import type { BlogPost, BlogPostFormData } from "./shared/blogTypes";
+import { ArticleBody } from "../public-content";
+import { Badge, BrandWordmark, Button, Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, Field, Heading, Image, Input, SegmentedControl, Text } from '../../design-system';
 import {
   deleteBlogPost,
   listBlogPosts,
@@ -43,6 +45,34 @@ function BlogPublishReview({ title, category, slug }: Pick<BlogPost, "title" | "
   </div>;
 }
 
+type BlogPreviewPost = Pick<BlogPost, "title" | "category" | "content" | "excerpt" | "cover_image_url" | "published" | "published_at" | "read_time">;
+const previewSizes = [{ id: "desktop", label: "Computador" }, { id: "mobile", label: "Celular" }] as const;
+
+function BlogPreview({ post }: { post: BlogPreviewPost }) {
+  const [size, setSize] = useState<"desktop" | "mobile">("desktop");
+  return <DialogBody>
+    <div className="kds-blog-preview-controls">
+      <SegmentedControl items={previewSizes} value={size} onChange={setSize} ariaLabel="Tamanho da prévia" />
+    </div>
+    <article className={`kds-blog-preview-body kds-blog-preview-${size}`}>
+      <BrandWordmark variant="lockup" />
+      <div className="space-y-2">
+        <Text size="sm" tone="brand" className="kds-blog-preview-category">{post.category}</Text>
+        <Heading level={3} family="display" className="kds-blog-preview-title">{post.title || "Artigo sem título"}</Heading>
+        <div className="flex flex-wrap items-center gap-2">
+          <Text size="sm" tone="muted">Por Kifer Saúde{post.published_at && ` · ${new Date(post.published_at).toLocaleDateString("pt-BR")}`}{post.read_time && ` · ${post.read_time.replace(/\s+de leitura$/i, "")} de leitura`}</Text>
+          {!post.published && <Badge tone="warning">Rascunho</Badge>}
+        </div>
+      </div>
+      {post.cover_image_url
+        ? <Image src={post.cover_image_url} alt="" className="kds-blog-preview-cover" />
+        : <div className="kds-blog-preview-cover" aria-hidden="true"><BookOpen /></div>}
+      {post.excerpt && <Text className="kds-blog-preview-excerpt">{post.excerpt}</Text>}
+      <ArticleBody html={post.content} />
+    </article>
+  </DialogBody>;
+}
+
 export default function BlogTabScreen() {
   const { user } = useAuth();
   const { requestConfirmation, ConfirmationDialog } = useConfirmationModal();
@@ -55,7 +85,7 @@ export default function BlogTabScreen() {
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editingPost, setEditingPost] = useState<BlogPost | null>(null);
-  const [previewPost, setPreviewPost] = useState<Pick<BlogPost, "title" | "category" | "content" | "excerpt" | "cover_image_url" | "published" | "published_at" | "read_time"> | null>(null);
+  const [previewPost, setPreviewPost] = useState<BlogPreviewPost | null>(null);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingContent, setUploadingContent] = useState(false);
   const [formData, setFormData] = useState(createEmptyBlogFormData);
@@ -103,12 +133,26 @@ export default function BlogTabScreen() {
     resetForm();
   }, [resetForm]);
 
+  const handleEditorClose = async () => {
+    const original = editingPost ? mapBlogPostToFormData(editingPost) : createEmptyBlogFormData();
+    const changed = (Object.keys(original) as (keyof BlogPostFormData)[]).some(key => original[key] !== formData[key]);
+    if (changed && !await requestConfirmation({
+      title: "Sair sem salvar?",
+      description: "As alterações feitas neste artigo desde o último salvamento serão descartadas.",
+      confirmLabel: "Descartar alterações",
+      cancelLabel: "Continuar editando",
+    })) return;
+    closeEditor();
+  };
+
   const handleTitleChange = useCallback((title: string) => {
-    setFormData((currentFormData) => ({
-      ...currentFormData,
+    setFormData(current => ({
+      ...current,
       title,
-      slug: generateBlogSlug(title),
-      meta_title: title,
+      slug: !current.published && (!current.slug || current.slug === generateBlogSlug(current.title))
+        ? generateBlogSlug(title) : current.slug,
+      meta_title: !current.meta_title || current.meta_title === current.title || current.meta_title === current.title.slice(0, 60)
+        ? title.slice(0, 60) : current.meta_title,
     }));
   }, []);
 
@@ -126,7 +170,7 @@ export default function BlogTabScreen() {
       !formData.title ||
       !formData.slug ||
       !formData.excerpt ||
-      !formData.content
+      !hasBlogContent(formData.content)
     ) {
       setValidationAttempted(true);
       toast.warning("Preencha todos os campos obrigatórios.");
@@ -148,6 +192,7 @@ export default function BlogTabScreen() {
     const postData = buildBlogPostPayload({
       authorId: user?.id,
       formData: { ...formData, published },
+      publishedAt: editingPost?.published_at,
     });
 
     savingRef.current = true;
@@ -315,7 +360,7 @@ export default function BlogTabScreen() {
         <BlogEditor
           editingPost={editingPost}
           formData={formData}
-          onClose={closeEditor}
+          onClose={() => void handleEditorClose()}
           onContentChange={handleContentChange}
           onContentImageUpload={handleContentImageUpload}
           onCoverImageUpload={handleCoverImageUpload}
@@ -353,24 +398,7 @@ export default function BlogTabScreen() {
       <Dialog open={Boolean(previewPost)} onOpenChange={open => { if (!open) setPreviewPost(null); }} size="wide" className="kds-crm-dialog kds-blog-workspace kds-blog-preview" aria-label="Prévia do artigo">
         {previewPost && <>
           <DialogHeader onClose={() => setPreviewPost(null)}><div className="kds-dialog-eyebrow">Blog</div><DialogTitle>Prévia do artigo</DialogTitle></DialogHeader>
-          <DialogBody>
-            <article className="kds-blog-preview-body">
-              <BrandWordmark variant="lockup" />
-              <div className="space-y-2">
-                <Text size="sm" tone="brand" className="kds-blog-preview-category">{previewPost.category}</Text>
-                <Heading level={3} family="display" className="kds-blog-preview-title">{previewPost.title || "Artigo sem título"}</Heading>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Text size="sm" tone="muted">Por Kifer Saúde{previewPost.published_at && ` · ${new Date(previewPost.published_at).toLocaleDateString("pt-BR")}`}{previewPost.read_time && ` · ${previewPost.read_time} de leitura`}</Text>
-                  {!previewPost.published && <Badge tone="warning">Rascunho</Badge>}
-                </div>
-              </div>
-              {previewPost.cover_image_url
-                ? <Image src={previewPost.cover_image_url} alt="" className="kds-blog-preview-cover" />
-                : <div className="kds-blog-preview-cover" aria-hidden="true"><BookOpen /></div>}
-              <Text className="kds-blog-preview-excerpt">{previewPost.excerpt}</Text>
-              <RichTextEditor className="kds-rich-text-preview" value={previewPost.content} readOnly modules={{ toolbar: false }} />
-            </article>
-          </DialogBody>
+          <BlogPreview post={previewPost} />
           <DialogFooter><Text className="kds-blog-preview-note">Prévia somente para leitura.</Text><Button variant="secondary" onClick={() => setPreviewPost(null)}>Fechar</Button></DialogFooter>
         </>}
       </Dialog>

@@ -25,7 +25,7 @@ import { useConfig } from "../../contexts/ConfigContext";
 import { mapLeadRelations } from "../../lib/leadRelations";
 import { usePanelMotion } from "../../hooks/usePanelMotion";
 import { DashboardPageSkeleton, PanelAdaptiveLoadingFrame } from '../../design-system';
-import { Alert, Button, DisclosureTrigger, Tabs, type TabItem } from "../../design-system";
+import { Alert, Button, DisclosureTrigger, TabPanel, Tabs, type TabItem } from "../../design-system";
 import { DashboardAlerts } from "./components/DashboardAlerts";
 import { DashboardDistributionSection } from "./components/DashboardDistributionSection";
 import { DashboardHeader } from "./components/DashboardHeader";
@@ -2322,7 +2322,8 @@ export default function DashboardScreen({
           isCustomPeriodValid={isCustomPeriodValid}
           onRetry={loadData}
         />
-        <Tabs items={dashboardViews} value={dashboardView} onChange={setDashboardView} ariaLabel="Visões do painel" variant="underline" className="kds-dashboard-view-tabs" />
+        <Tabs items={dashboardViews} value={dashboardView} onChange={setDashboardView} ariaLabel="Visões do painel" variant="underline" className="kds-dashboard-view-tabs" panelId="dashboard-view" />
+        <TabPanel id="dashboard-view" value={dashboardView} className="kds-view-panel">
         {(dashboardView === 'today' || dashboardView === 'sales') && <DashboardToday
           variant={dashboardView === 'sales' ? 'commercial' : 'today'}
           name={userProfile?.username}
@@ -2467,6 +2468,7 @@ export default function DashboardScreen({
             </details>}
           </div>
         )}
+        </TabPanel>
         {selectedContract && (
           <ContractDetails
             presentation="drawer"

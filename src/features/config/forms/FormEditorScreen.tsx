@@ -33,6 +33,7 @@ import {
   SectionHeader,
   Switch,
   Textarea,
+  TabPanel,
   Tabs,
   IconButton,
 } from "../../../design-system";
@@ -362,7 +363,8 @@ export default function FormEditorScreen({ form, onBack, onFormUpdated }: FormEd
         <SectionHeader eyebrow="Editor de formulário" title={form.title} description={`/forms/${form.slug}`} className="flex-1" action={<PageActions primary={{ label: savingSettings ? "Salvando..." : "Salvar configurações", icon: Save, loading: savingSettings, onClick: () => void handleSaveSettings() }} />} />
       </div>
 
-      <Tabs<"settings" | "questions" | "responses"> items={[{ id: "questions", label: "Perguntas" }, { id: "settings", label: "Dados e publicação" }, { id: "responses", label: "Respostas" }]} value={editorSection} onChange={setEditorSection} variant="underline" ariaLabel="Áreas do editor de formulário" />
+      <Tabs<"settings" | "questions" | "responses"> items={[{ id: "questions", label: "Perguntas" }, { id: "settings", label: "Dados e publicação" }, { id: "responses", label: "Respostas" }]} value={editorSection} onChange={setEditorSection} variant="underline" ariaLabel="Áreas do editor de formulário" panelId="form-editor-view" />
+      <TabPanel id="form-editor-view" value={editorSection}>
       <section hidden={editorSection !== "settings"}>
       <Card>
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -588,6 +590,7 @@ export default function FormEditorScreen({ form, onBack, onFormUpdated }: FormEd
       </Card>
       </section>
 
+      </TabPanel>
       <StepEditorDialog
         open={Boolean(stepDialog)}
         initialStep={stepDialog?.step ?? null}

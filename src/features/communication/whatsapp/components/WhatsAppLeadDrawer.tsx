@@ -21,6 +21,7 @@ import {
   OperationalStatusBadge,
   SearchInput,
   Surface,
+  TabPanel,
   Tabs,
   Text,
   Tooltip,
@@ -569,9 +570,11 @@ export default function WhatsAppLeadDrawer({
             variant="underline"
             size="sm"
             ariaLabel="Seções de informações do chat"
+            panelId={`inbox-chat-${chatId}-details`}
             className="comm-whatsapp-lead-drawer-tabs"
           />
 
+          <TabPanel id={`inbox-chat-${chatId}-details`} value={currentTab}>
           {currentTab === 'agenda' ? agendaContent : currentTab === 'critique' ? (
             <WhatsAppAttendanceCritiquePanel chatId={chatId} isActive />
           ) : <LoadingState active={loading} label="Carregando informações do chat..." placeholder={<RecordFieldsSkeleton />} fallback={() => leadPanelError ? (
@@ -748,6 +751,7 @@ export default function WhatsAppLeadDrawer({
               </div>
             </div>
           )} />}
+          </TabPanel>
         </DrawerBody>
     </>
   );

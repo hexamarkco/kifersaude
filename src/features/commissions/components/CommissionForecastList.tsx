@@ -133,7 +133,7 @@ export function CommissionForecastList({ monthKey, events, monthControl, onSelec
                     <TableCell>{event.contract.operadora || 'Não informada'}</TableCell>
                     <TableCell><Badge tone="neutral" className="kds-forecast-type-badge" data-forecast-type={event.type}>{event.type === 'comissao' ? 'Comissão' : 'Bonificação'}</Badge></TableCell>
                     <TableCell className="kds-forecast-amount whitespace-nowrap font-semibold tabular-nums">{formatCommissionCurrency(event.value)}</TableCell>
-                    <TableCell>{parseCommissionDate(event.date)?.toLocaleDateString('pt-BR') ?? '—'}</TableCell>
+                    <TableCell className="kds-forecast-date">{parseCommissionDate(event.date)?.toLocaleDateString('pt-BR') ?? '—'}</TableCell>
                     <TableCell>{event.contract.responsavel || '—'}</TableCell>
                     <TableCell align="right"><RecordActions label={`Ações da previsão de ${name}`} actions={actions} visibleCount={0} /></TableCell>
                   </TableRow>

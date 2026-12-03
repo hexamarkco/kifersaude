@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   refresh: async () => {}, saveForm: vi.fn(async () => {}), review: async () => {}, requeue: async () => {}, requeueEvent: async () => {},search: () => {},loadHistory: async () => {},historyEnd: false,historyLoading: false,
 }));
 vi.mock('../../hooks/useMetaAds', () => ({ useMetaAds: () => ({ ...mocks,loading: false,saving: false,message: null }) }));
+vi.mock('../../hooks/useMetaFunnel', () => ({ useMetaFunnel: () => ({ report: null, error: null, pending: false }) }));
 import MetaAdsPanel from '../MetaAdsPanel';
 const emptySnapshot = (): MetaSnapshot => ({
   settings: { enabled: true,pageId: '111111111111111',formId: '222222222222222',adAccountId: 'act_333333333333333',commercialField: '' },
@@ -25,6 +26,7 @@ test('não apresenta ausência de recebimentos como conexão confirmada e manté
     assert.ok(document.body.textContent?.includes('Aguardando primeiro lead importado'));
     assert.ok(document.body.textContent?.includes('Nenhum lead da Meta foi importado'));
     assert.ok(document.body.textContent?.includes('Envio à Meta desabilitado'));
+    assert.ok(document.querySelector('[aria-label="Resultado comercial do Meta Ads"]'));
     assert.ok(!document.body.textContent?.includes('Conexão confirmada'));
     await act(async () => {
       Array.from(document.querySelectorAll('button')).find((button) => button.textContent?.includes('Atualizar recebimentos'))?.click();

@@ -13,6 +13,7 @@ import {
   Progress,
   RecordActions,
   type TabItem,
+  TabPanel,
   Tabs,
 } from '../../../../design-system';
 import {
@@ -509,7 +510,8 @@ export default function WhatsAppDashboardModal({ isOpen, onClose }: WhatsAppDash
           </div>
 
           <CrmCard title="Acompanhamento das conversas">
-            <Tabs items={DASHBOARD_VIEW_TABS} value={view} onChange={setView} ariaLabel="Visão do painel WhatsApp" />
+            <Tabs items={DASHBOARD_VIEW_TABS} value={view} onChange={setView} ariaLabel="Visão do painel WhatsApp" panelId="inbox-dashboard-view" />
+            <TabPanel id="inbox-dashboard-view" value={view}>
             {view === 'priorities' ? (
               <ul className="whatsapp-inbox-report-list">
                 {priorities.map((item) => {
@@ -542,6 +544,7 @@ export default function WhatsAppDashboardModal({ isOpen, onClose }: WhatsAppDash
             ) : (
               <EmptyState title="Nenhuma conversa recente" description="As conversas aparecem aqui conforme o atendimento avança." />
             )}
+            </TabPanel>
           </CrmCard>
         </div>
       ) : null} />

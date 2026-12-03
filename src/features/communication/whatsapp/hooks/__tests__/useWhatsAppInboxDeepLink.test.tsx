@@ -7,9 +7,15 @@ import { render } from '../../../../../testing-library/react';
 import { useWhatsAppInboxDeepLink } from '../useWhatsAppInboxDeepLink';
 import type { CommWhatsAppChat } from '../../domain/types';
 
-const DeepLinkHarness = () => {
-  const [selectedChatId, setSelectedChatId] = useState<string | null>('chat-old');
-  const [searchParams, setSearchParamsState] = useState(() => new URLSearchParams('chatId=chat-old'));
+const DeepLinkHarness = ({
+  initialSelection = 'chat-old',
+  initialLink = 'chat-old',
+}: {
+  initialSelection?: string | null;
+  initialLink?: string;
+}) => {
+  const [selectedChatId, setSelectedChatId] = useState(initialSelection);
+  const [searchParams, setSearchParamsState] = useState(() => new URLSearchParams({ chatId: initialLink }));
   const chatIdFromUrlRef = useRef<string | null>(null);
   const latestChatsRef = useRef<CommWhatsAppChat[]>([]);
   const loadChats = useRef(vi.fn(async () => undefined)).current;
@@ -80,4 +86,14 @@ test('continua sincronizando a URL quando a seleção é manual', () => {
   assert.equal(view.container.querySelector('[data-testid="url-chat"]')?.textContent, 'chat-new');
 
   view.unmount();
+});
+
+test('mantém o ID do link enquanto resolve uma conversa sem seleção inicial', () => {
+  const view = render(<DeepLinkHarness initialSelection={null} initialLink="chat-arquivado" />);
+  try {
+    assert.equal(view.container.querySelector('[data-testid="selected-chat"]')?.textContent, 'chat-arquivado');
+    assert.equal(view.container.querySelector('[data-testid="url-chat"]')?.textContent, 'chat-arquivado');
+  } finally {
+    view.unmount();
+  }
 });

@@ -97,6 +97,10 @@ export const useWhatsAppInboxDeepLink = ({
       return;
     }
 
+    if (pendingUrlChatIdRef.current === currentUrlChatId) {
+      return;
+    }
+
     chatIdFromUrlRef.current = null;
 
     const nextParams = new URLSearchParams(searchParams);

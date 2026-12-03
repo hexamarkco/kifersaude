@@ -104,6 +104,7 @@ import {
   DialogShell,
   PageHeader,
   SegmentedControl,
+  TabPanel,
   Tabs,
 } from "../../../design-system";
 
@@ -2068,6 +2069,7 @@ export default function AutoContactFlowSettingsScreen() {
                       className="kds-flow-detail-tabs"
                       listClassName="flex-nowrap overflow-x-auto"
                       ariaLabel="Etapas da edição do fluxo"
+                      panelId="automation-flow-editor"
                       value={flowDetailTab}
                       onChange={(next) => {
                         setFlowDetailTab(next);
@@ -2084,7 +2086,7 @@ export default function AutoContactFlowSettingsScreen() {
                     />
                   </PageHeader>
 
-                  <div className="space-y-5">
+                  <TabPanel id="automation-flow-editor" value={flowDetailTab} className="space-y-5">
                     {flowDetailTab === "journey" && <>
                     <FlowBuilder
                       flow={activeFlow}
@@ -2711,7 +2713,7 @@ export default function AutoContactFlowSettingsScreen() {
 
                       </div>
                     )}
-                  </div>
+                  </TabPanel>
                 </section>
               )}
 

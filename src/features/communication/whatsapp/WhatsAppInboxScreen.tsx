@@ -1332,8 +1332,15 @@ export default function WhatsAppInboxScreen() {
     handleRecoverHistory: handleRecoverChatHistory,
   } = useInboxHistoryRecovery({ selectedChat, sendDisabledReason, loadChats, loadMessages });
 
+  const loadInitialChats = useCallback(() => {
+    const requestedChatId = chatIdFromUrlRef.current;
+    const pendingLink = requestedChatId && !latestChatsRef.current.some((chat) => chat.id === requestedChatId);
+    // Share the deep-link lookup during startup, including the archived section.
+    return loadChats(pendingLink ? { sections: ['active', 'archived'] } : undefined);
+  }, [loadChats]);
+
   useInboxBootstrap({
-    loadChats,
+    loadChats: loadInitialChats,
     loadOperationalState,
     refreshArchivedChatsCount,
     setLoading,
@@ -1431,6 +1438,8 @@ export default function WhatsAppInboxScreen() {
     () => () => {
       cancelVoiceRecordingRef.current();
       chatsRequestIdRef.current += 1;
+      chatsLoadPromiseRef.current = null;
+      chatsLoadKeyRef.current = null;
       messagesRequestIdRef.current += 1;
       leadPanelRequestIdRef.current += 1;
       leadContractsRequestIdRef.current += 1;
@@ -2080,7 +2089,11 @@ export default function WhatsAppInboxScreen() {
           chatSearchError={chatSearchError}
           messageSearchError={messageSearchError}
           onRetrySearch={retrySearch}
-          selectedChatId={selectedChatId}
+          selectedChatId={conversationView?.selectedChat.id ?? null}
+          unresolvedConversation={selectedChatId && !conversationView ? {
+            loading: loading || loadingMessages,
+            onReturnToList: handleBackToChatList,
+          } : undefined}
           connectedUserName={channelState?.connected_user_name ?? null}
           channelStatusLabel={connectionStatusLabel}
           channelConnected={isChannelConnected}

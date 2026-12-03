@@ -24,6 +24,7 @@ import {
   PageActions,
   Progress,
   Surface,
+  TabPanel,
   Tabs,
   SectionHeader,
   Table,
@@ -709,8 +710,9 @@ export default function WhatsAppCampaignDetailScreen() {
         <Card><LoadingState className="p-4" label="Carregando campanha" placeholder={<RecordFieldsSkeleton />} /></Card>
       ) : campaign ? (
         <>
-          <Tabs value={view} onChange={setView} variant="underline" className="kds-campaign-detail-tabs" ariaLabel="Visões da campanha" listClassName="flex-nowrap overflow-x-auto"
+          <Tabs value={view} onChange={setView} variant="underline" className="kds-campaign-detail-tabs" ariaLabel="Visões da campanha" listClassName="flex-nowrap overflow-x-auto" panelId="campaign-detail-view"
             items={[{ id: 'overview', label: 'Visão geral' }, { id: 'audience', label: 'Público' }, { id: 'messages', label: 'Mensagens' }, { id: 'activity', label: 'Atividade' }]} />
+          <TabPanel id="campaign-detail-view" value={view} className="kds-view-panel">
           {view === 'overview' && <>
           <section className="kds-workspace-record-metrics" aria-label="Indicadores da campanha">
             <KpiCard title="Público selecionado" value={String(campaign.total_targets || targetsTotal)} trend="Destinatários da campanha" icon={<Users />} />
@@ -972,6 +974,7 @@ export default function WhatsAppCampaignDetailScreen() {
               <Button variant="secondary" size="sm" onClick={() => setView('audience')}>Consultar público</Button>
             </CrmCard>
           )}
+          </TabPanel>
           {selectedTarget && (
             <Drawer open side="right" size="lg" className="kds-crm-dialog kds-campaign-workspace kds-campaign-contact-drawer" onOpenChange={(open) => !open && setSelectedTargetId(null)}>
               <DrawerHeader onClose={() => setSelectedTargetId(null)}>

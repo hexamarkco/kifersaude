@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Field, Heading, Select, Text, TextLink } from '../../../../design-system';
+import { Alert, Button, Card, DisclosureTrigger, Field, SectionHeader, Select, Text, TextLink } from '../../../../design-system';
 import { zapiOperations, type ZapiOperation } from '../domain/zapiOperationContract.generated';
 import { useProviderOperations } from '../hooks/useProviderOperations';
 import { WhatsAppOperationFields } from './WhatsAppOperationFields';
@@ -13,26 +13,26 @@ export default function WhatsAppProviderOperationsPanel({ revision }: { revision
   const noResults = results === null || results === undefined || (typeof results === 'object' && Object.keys(results).length === 0);
   const historyPending = controller.result?.historyPending === true;
   return <Card className="space-y-4">
-    <Heading level={3}>Operações do WhatsApp</Heading>
-    <Text>Consulte e gerencie mensagens, contatos, grupos, comunidades, canais e listas de transmissão do número conectado.</Text>
-    <Text className="text-sm text-[var(--text-secondary)]">As alterações são feitas no WhatsApp. Para localizar o identificador de um grupo, canal ou lista, consulte primeiro a opção de listagem correspondente.</Text>
+    <SectionHeader title="Operações do WhatsApp" description="Consulte e gerencie mensagens, contatos, grupos, comunidades, canais e listas de transmissão do número conectado." descriptionPlacement="visible" />
     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void controller.execute(); }}>
-      <Field label="Área">
-        <Select value={definition.area} disabled={controller.pending || controller.uncertain}
-          onChange={(event) => {
-            const entry = Object.entries(zapiOperations).find(([, item]) => item.area === event.target.value);
-            if (entry) controller.selectOperation(entry[0] as ZapiOperation);
-          }}>
-          {areas.map((area) => <option value={area} key={area}>{area}</option>)}
-        </Select>
-      </Field>
-      <Field label="O que deseja fazer?">
-        <Select value={controller.operation} disabled={controller.pending || controller.uncertain}
-          onChange={(event) => controller.selectOperation(event.target.value as ZapiOperation)}>
-          {Object.entries(zapiOperations).filter(([, item]) => item.area === definition.area)
-            .map(([operation, item]) => <option value={operation} key={operation}>{item.label}</option>)}
-        </Select>
-      </Field>
+      <div className="kds-integration-form-grid">
+        <Field label="Área">
+          <Select value={definition.area} disabled={controller.pending || controller.uncertain}
+            onChange={(event) => {
+              const entry = Object.entries(zapiOperations).find(([, item]) => item.area === event.target.value);
+              if (entry) controller.selectOperation(entry[0] as ZapiOperation);
+            }}>
+            {areas.map((area) => <option value={area} key={area}>{area}</option>)}
+          </Select>
+        </Field>
+        <Field label="O que deseja fazer?">
+          <Select value={controller.operation} disabled={controller.pending || controller.uncertain}
+            onChange={(event) => controller.selectOperation(event.target.value as ZapiOperation)}>
+            {Object.entries(zapiOperations).filter(([, item]) => item.area === definition.area)
+              .map(([operation, item]) => <option value={operation} key={operation}>{item.label}</option>)}
+          </Select>
+        </Field>
+      </div>
       <WhatsAppOperationFields key={controller.operation} schema={definition.input} value={controller.input} disabled={controller.pending || controller.uncertain || Boolean(controller.result && definition.mutation)}
         onChange={(value) => controller.changeInput(value && typeof value === 'object' && !Array.isArray(value) ? value : {})} />
       {definition.mutation && <Text className="text-sm text-[var(--text-secondary)]">{definition.sendsMessage ? 'O conteúdo será enviado ao destino informado.' : 'Esta ação pode alterar contatos, participantes ou configurações do WhatsApp. Operações administrativas exigem acesso de administrador.'}</Text>}
@@ -59,8 +59,9 @@ export default function WhatsAppProviderOperationsPanel({ revision }: { revision
       {Array.isArray(results) && results.length > 100 && <Text>Exibindo os primeiros 100 resultados. Consulte outras páginas para continuar.</Text>}
       {definition.mutation && !controller.uncertain && <Button type="button" variant="secondary" onClick={() => controller.changeInput({})}>Iniciar outra operação</Button>}
     </div>}
-    <details className="text-sm text-[var(--text-secondary)]">
-      <summary>Detalhes para suporte</summary>
+    <details className="kds-integration-disclosure">
+      <DisclosureTrigger>Detalhes para suporte</DisclosureTrigger>
+      <Text tone="muted">Para localizar o identificador de um grupo, canal ou lista, consulte a opção de listagem correspondente.</Text>
       <Text>{definition.method} /{definition.path}</Text>
       <TextLink href={definition.documentation} target="_blank" rel="noreferrer">Referência da Z-API</TextLink>
       {controller.result && <pre className="max-h-72 overflow-auto whitespace-pre-wrap">{JSON.stringify(controller.result, null, 2)}</pre>}

@@ -29,7 +29,7 @@ test('dashboard trend keeps metric tabs readable and gives the chart a desktop l
   );
 
   const metricSelector = view.container.querySelector('.kds-dashboard-trend-metrics');
-  const metricLabels = Array.from(metricSelector?.querySelectorAll('[role="tab"]') ?? []).map((tab) => tab.textContent?.trim());
+  const metricLabels = Array.from(metricSelector?.querySelectorAll('[role="radio"]') ?? []).map((option) => option.textContent?.trim());
   assert.deepEqual(metricLabels, ['Leads', 'Contratos', 'Comissões']);
   assert.ok(view.container.querySelector('.kds-dashboard-monthly-trend-chart'));
 });

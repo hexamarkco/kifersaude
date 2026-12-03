@@ -52,7 +52,7 @@ export function WorkspaceHeader({
     </div>
     <div className="kds-workspace-breadcrumb">
       <Breadcrumb>
-        <BreadcrumbItem><BreadcrumbLink onClick={onNavigateHome}><PanelTop aria-hidden="true" /> Workspace</BreadcrumbLink></BreadcrumbItem>
+        <BreadcrumbItem><BreadcrumbLink onClick={onNavigateHome}><PanelTop aria-hidden="true" /><span className="kds-workspace-breadcrumb-home-label">Workspace</span></BreadcrumbLink></BreadcrumbItem>
         <BreadcrumbSeparator />
         <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
       </Breadcrumb>

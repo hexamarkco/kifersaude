@@ -46,3 +46,27 @@ test('filters trigger registers its positioning anchor and exposes the open stat
   } finally { view.unmount(); }
   assert.equal(triggerRef.current, null);
 });
+
+test('an unavailable conversation leaves the list visible and can be dismissed', () => {
+  let returned = false;
+  const view = render(<WhatsAppInboxSidebar {...sidebarProps}
+    advancedFiltersOpen={false}
+    advancedFiltersTriggerRef={createRef<HTMLButtonElement>()}
+    onToggleAdvancedFilters={noop}
+    unresolvedConversation={{ loading: false, onReturnToList: () => { returned = true; } }} />);
+  try {
+    const sidebar = view.container.querySelector('.whatsapp-inbox-sidebar');
+    assert.ok(sidebar);
+    assert.equal(sidebar.classList.contains('has-selection'), false);
+    const status = Array.from(sidebar.querySelectorAll('[role="status"]')).find(
+      (element) => element.textContent?.includes('Não foi possível abrir esta conversa'),
+    );
+    assert.ok(status);
+    const button = status.querySelector('button');
+    assert.ok(button);
+    act(() => button.click());
+    assert.equal(returned, true);
+  } finally {
+    view.unmount();
+  }
+});

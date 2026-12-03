@@ -1,11 +1,10 @@
-import { Text, Heading, Image, TextLink } from '../../../../design-system';
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowUpRight, Copy, RefreshCcw, Save } from "lucide-react";
 import {
-  Copy,
-  Info,
-  RefreshCcw,
-  Save,
-} from "lucide-react";
+  Alert, Badge, Button, Card, DialogTitle, DisclosureTrigger, Drawer, DrawerBody,
+  DrawerFooter, DrawerHeader, Field, IconButton, Image, Input, PanelAdaptiveLoadingFrame, SectionHeader,
+  Switch, Text, TextLink, WhatsAppApiSkeleton,
+} from "../../../../design-system";
 
 import { configService } from "../../data/configService";
 import {
@@ -14,21 +13,8 @@ import {
   type AutoContactSettings,
 } from "../../../../lib/autoContactService";
 import type { IntegrationSetting } from "../../domain/types";
-import { WhatsAppApiSkeleton, PanelAdaptiveLoadingFrame } from '../../../../design-system';
 import { toast } from "../../../../lib/toast";
 import { formatConnectionStatusLabel, WhatsAppProviderOperationsPanel } from '../../../communication/whatsapp';
-import {
-  Alert,
-  Badge,
-  DisclosureTrigger,
-  SectionHeader,
-  Button,
-  Card,
-  IconButton,
-  Input,
-  Switch,
-  Select,
-} from "../../../../design-system";
 import {
   loadWhatsAppChannelState,
   type ChannelAdminState,
@@ -37,6 +23,7 @@ import {
   type WhatsAppAdminOptions,
 } from "../data/integrationsApi";
 
+const providers = ["whapi", "zapi", "uazapi"] as const;
 const providerNames = { whapi: "WHAPI Cloud", zapi: "Z-API", uazapi: "Uazapi" } as const;
 
 type MessageState = { type: "success" | "error"; text: string } | null;
@@ -61,7 +48,7 @@ export default function WhatsAppApiSettingsPanel() {
   const [pairing, setPairing] = useState<ChannelAdminState["pairing"]>();
   const [disconnectConfirmation, setDisconnectConfirmation] = useState(false);
   const [selection, setSelection] = useState<WhatsAppProvider>();
-  const selectedProvider = selection ?? transport?.activeProvider;
+  const selectedProvider = selection;
   const provider = selectedProvider ? transport?.providers[selectedProvider] : undefined;
 
   const setStatusMessage = (message: MessageState) => {
@@ -78,6 +65,7 @@ export default function WhatsAppApiSettingsPanel() {
   const [webhookHeaderName, setWebhookHeaderName] = useState("");
   const [channelStatus, setChannelStatus] = useState("unknown");
   const [channelPhone, setChannelPhone] = useState("");
+  const [lastHealthCheck, setLastHealthCheck] = useState<string | null>(null);
   const [webhookDiagnostics, setWebhookDiagnostics] = useState<
     NonNullable<ChannelAdminState["config"]["webhookDiagnostics"]>
   >({});
@@ -105,6 +93,7 @@ export default function WhatsAppApiSettingsPanel() {
     setWebhookDiagnostics(payload.config?.webhookDiagnostics ?? {});
     setChannelStatus(payload.channel?.connection_status?.trim() || "unknown");
     setChannelPhone(payload.channel?.phone_number?.trim() || "");
+    setLastHealthCheck(payload.channel?.last_health_check_at ?? null);
     return true;
   }, []);
 
@@ -185,36 +174,26 @@ export default function WhatsAppApiSettingsPanel() {
       logging: currentLogging,
     };
 
-    const { data, error } = await configService.updateIntegrationSetting(
-      autoContactIntegration.id,
-      {
-        settings: newSettings,
-      },
-    );
+    try {
+      const { data, error } = await configService.updateIntegrationSetting(autoContactIntegration.id, { settings: newSettings });
+      if (error) throw error;
 
-    if (error) {
-      setStatusMessage({
-        type: "error",
-        text: "Erro ao salvar a configuração. Tente novamente.",
-      });
-    } else {
       const updatedIntegration = data ?? autoContactIntegration;
-      const normalized = normalizeAutoContactSettings(
-        updatedIntegration.settings,
-      );
-
+      const normalized = data ? normalizeAutoContactSettings(data.settings) : normalizeAutoContactSettings(newSettings);
       setAutoContactIntegration(updatedIntegration);
       setAutoContactSettings(normalized);
       setEnabled(normalized.enabled);
-      await loadChannelState("getConfig");
-
-      setStatusMessage({
-        type: "success",
-        text: "Configuração salva com sucesso.",
-      });
+      setStatusMessage({ type: "success", text: "Configuração salva com sucesso." });
+      try {
+        await loadChannelState("getConfig");
+      } catch {
+        toast.error("Configuração salva. Atualize a conexão para consultar o canal.");
+      }
+    } catch {
+      setStatusMessage({ type: "error", text: "Erro ao salvar a configuração. Tente novamente." });
+    } finally {
+      setSaving(false);
     }
-
-    setSaving(false);
   };
 
   const handleRefreshHealth = async () => {
@@ -326,91 +305,171 @@ export default function WhatsAppApiSettingsPanel() {
     );
   }
 
+  const activeProvider = transport?.activeProvider;
+  const activeProviderStatus = activeProvider ? transport?.providers[activeProvider] : undefined;
+  const usesWhapiDiagnostics = !activeProvider || activeProvider === "whapi";
+  const lastInbound = usesWhapiDiagnostics ? webhookDiagnostics.lastInboundMessageAt : activeProviderStatus?.lastInboundAt;
+  const lastEvent = usesWhapiDiagnostics ? webhookDiagnostics.lastWebhookAt : activeProviderStatus?.lastWebhookAt;
+  const receiptState = !usesWhapiDiagnostics
+    ? lastInbound ? "Recebimento confirmado" : "Aguardando primeira mensagem"
+    : webhookDiagnostics.status === "receiving_messages" ? "Recebendo mensagens"
+      : webhookDiagnostics.status === "error" ? "Falha no recebimento"
+        : webhookDiagnostics.status === "message_event_missing" ? "Evento de mensagem ausente" : "Aguardando primeira mensagem";
+  const receiptTone = usesWhapiDiagnostics && webhookDiagnostics.status === "error" ? "danger"
+    : !usesWhapiDiagnostics ? lastInbound ? "success" : "neutral"
+      : webhookDiagnostics.status === "receiving_messages" ? "success" : "neutral";
+  const automationChanged = enabled !== autoContactSettings?.enabled;
+  const switching = Boolean(transport && selectedProvider && selectedProvider !== activeProvider);
+  const providerBusy = changingProvider || refreshingHealth || managingConnection;
+
+  const closeProvider = () => {
+    if (providerBusy) return;
+    setSelection(undefined);
+    setPairing(undefined);
+    setDisconnectConfirmation(false);
+    setTransferPending(false);
+  };
+
   return (
     <PanelAdaptiveLoadingFrame
       placeholder={<WhatsAppApiSkeleton />}
       loading={loading}
       label="Carregando conexão do WhatsApp"
       hasContent={autoContactIntegration !== null}
-
       overlayLabel="Atualizando conexão do WhatsApp..."
       stageClassName="min-h-[340px]"
     >
-      <div className="space-y-6">
-        <Card>
-          <SectionHeader title="Conexão do canal" description={channelPhone || "Confira a conexão antes de ativar as mensagens automáticas."} descriptionPlacement="visible"
-            action={<Button variant="secondary" onClick={handleRefreshHealth} loading={refreshingHealth}><RefreshCcw aria-hidden="true" />Atualizar conexão</Button>} />
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Badge tone={channelStatus.toUpperCase() === "AUTH" ? "success" : "warning"}>{formatConnectionStatusLabel(channelStatus)}</Badge>
-            <Badge tone={tokenConfigured ? "success" : "warning"}>{tokenConfigured ? "Acesso configurado" : "Acesso pendente"}</Badge>
-          </div>
-          <Text tone="muted" className="mt-3">
-            {webhookDiagnostics.status === "receiving_messages" ? "As mensagens estão chegando ao sistema."
-              : webhookDiagnostics.status === "error" ? "Houve uma falha no recebimento. Confira o diagnóstico abaixo."
-                : "Ainda não há recebimento de mensagens confirmado."}
-          </Text>
-        </Card>
-        <Card>
-          <div className="space-y-3">
-            <Heading level={3}>Provedor de WhatsApp</Heading>
-            <Text className="text-sm text-[var(--text-secondary)]">
-              {transport ? `Ativo no canal principal · ${providerNames[transport.activeProvider] ?? "Provedor não reconhecido"}` : "Provedor ativo ainda não confirmado."}
-            </Text>
+      <div className="kds-integration-page">
+        <div className="kds-integration-columns">
+          <Card className="kds-integration-card">
+            <SectionHeader
+              title="Canal principal"
+              description={channelPhone || activeProviderStatus?.phone || "Número do canal ainda não informado."}
+              descriptionPlacement="visible"
+              action={<Button variant="secondary" onClick={handleRefreshHealth} loading={refreshingHealth} disabled={providerBusy}><RefreshCcw aria-hidden="true" />Atualizar conexão</Button>}
+            />
+            <dl className="kds-integration-facts">
+              <div><dt>Conexão</dt><dd><Badge tone={channelStatus.toUpperCase() === "AUTH" ? "success" : "warning"}>{formatConnectionStatusLabel(channelStatus)}</Badge></dd></div>
+              <div><dt>Provedor ativo</dt><dd>{activeProvider ? providerNames[activeProvider] : "Ainda não confirmado"}</dd></div>
+              <div><dt>Acesso à API</dt><dd>{tokenConfigured ? "Credenciais configuradas" : "Configuração pendente"}</dd></div>
+              <div><dt>Última verificação</dt><dd>{lastHealthCheck ? formatDiagnosticDate(lastHealthCheck) : "Ainda não registrada"}</dd></div>
+            </dl>
+          </Card>
+
+          <Card className="kds-integration-card">
+            <SectionHeader title="Entrada nos fluxos" description="Libere a entrada de novos contatos nos fluxos. Os disparos são controlados na aba Automações." descriptionPlacement="visible" />
+            <div className="kds-integration-actions kds-integration-automation-control">
+              <Text className="font-semibold">Ativar canal para automações</Text>
+              <Switch checked={enabled} disabled={saving} onChange={(event) => setEnabled(event.target.checked)} aria-label="Ativar canal para automações" />
+            </div>
+            <Button disabled={!automationChanged || saving} loading={saving} onClick={handleSave}><Save aria-hidden="true" />Salvar configuração</Button>
+          </Card>
+        </div>
+
+        <div className="kds-integration-columns">
+          <Card className="kds-integration-card">
+            <SectionHeader title="Provedores de WhatsApp" description="Consulte e teste cada provedor antes de ativá-lo no canal." descriptionPlacement="visible" />
             {(transport?.uncertainAttempts ?? 0) > 0 && (
               <Alert tone="warning">Há {transport?.uncertainAttempts} envio(s) sem confirmação. Confira as conversas com o suporte antes de tentar de novo.</Alert>
             )}
-            <Select
-              aria-label="Provedor de WhatsApp"
-              value={selectedProvider ?? ""}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (value === "whapi" || value === "zapi" || value === "uazapi") setSelection(value);
-                setPairing(undefined);
-                setDisconnectConfirmation(false);
-                setTransferPending(false);
-              }}
-              disabled={!transport || refreshingHealth || changingProvider || managingConnection}
-              options={[
-                { value: "whapi", label: providerNames.whapi },
-                { value: "zapi", label: providerNames.zapi },
-                ...(transport?.providers.uazapi ? [{ value: "uazapi", label: providerNames.uazapi }] : []),
-              ]}
-            />
-            {provider && (
-              <div className="space-y-1 text-sm">
-                <Text>{provider.configured ? "Credenciais cadastradas no servidor." : "Peça ao suporte para cadastrar as credenciais no servidor."}</Text>
-                <Text>
-                  {provider.connected === true ? "Conexão confirmada" : provider.connected === false ? "Conexão indisponível" : "Conexão ainda não verificada"}
-                  {provider.phone ? ` · ${provider.phone}` : ""}
-                </Text>
-                {provider.checkedAt && <Text>Última verificação em {formatDiagnosticDate(provider.checkedAt)}.</Text>}
-                {provider.capabilities?.remoteHistory === false && <Text>O histórico já recebido continua no CRM. Este provedor não oferece importação de mensagens anteriores.</Text>}
-                {provider.capabilities?.remoteHistory && !provider.capabilities.recoveryAfterReconnect && <Text>Use a sincronização manual após uma queda de conexão.</Text>}
-                {provider.capabilities?.forward === false && <Text>Encaminhar pelo WhatsApp está indisponível com este provedor.</Text>}
-                {provider.capabilities?.star === false && <Text>Marcar mensagens com estrela está indisponível com este provedor.</Text>}
-                {provider.error && <Alert tone="warning">{provider.error}</Alert>}
-                {selectedProvider !== "whapi" && (
-                  <>
-                    <Text>
-                      {provider.lastWebhookAt
-                        ? `Última atualização recebida em ${formatDiagnosticDate(provider.lastWebhookAt)}.`
-                        : "O recebimento ainda não foi confirmado. Configure os webhooks no painel do provedor."}
-                    </Text>
-                    {provider.lastInboundAt && <Text>Última mensagem recebida em {formatDiagnosticDate(provider.lastInboundAt)}.</Text>}
-                    <details>
-                      <summary className="cursor-pointer">Configuração avançada para o suporte</summary>
-                      <Text className="mt-2">
-                        Use o endereço abaixo para os eventos de recebimento, envio, status e conexão. Acrescente o parâmetro <code>secret</code> com a chave cadastrada no servidor.
-                      </Text>
-                      <Input readOnly value={provider.webhookUrl ?? ""} aria-label="Endereço base do webhook do provedor" />
-                      {!provider.webhookConfigured && <Text>Chave de recebimento ausente no servidor.</Text>}
-                    </details>
-                  </>
-                )}
-              </div>
+            {transport ? <ul className="kds-integration-list">
+              {providers.filter((name) => transport.providers[name]).map((name) => {
+                const status = transport.providers[name];
+                return (
+                  <li key={name} className="kds-integration-row">
+                    <div>
+                      <Text className="font-semibold">{providerNames[name]}</Text>
+                      <Text tone="muted">{status?.configured ? status.phone || "Credenciais cadastradas" : "Credenciais pendentes"}</Text>
+                    </div>
+                    <Badge tone={name === activeProvider ? "success" : "neutral"}>{name === activeProvider ? "Em uso" : "Alternativo"}</Badge>
+                    <Button variant="secondary" size="sm" aria-label={`Ver detalhes de ${providerNames[name]}`} onClick={() => setSelection(name)}>
+                      Ver detalhes <ArrowUpRight aria-hidden="true" />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul> : <Text tone="muted">A configuração dos provedores ainda não está disponível.</Text>}
+          </Card>
+
+          <Card className="kds-integration-card">
+            <SectionHeader title="Recebimento de mensagens" description="Acompanhe os eventos que chegam ao CRM." descriptionPlacement="visible" />
+            <div><Badge tone={receiptTone}>{receiptState}</Badge></div>
+            <dl className="kds-integration-facts">
+              <div><dt>Última mensagem</dt><dd>{lastInbound ? formatDiagnosticDate(lastInbound) : "Ainda não registrada"}</dd></div>
+              <div><dt>Último evento</dt><dd>{lastEvent ? formatDiagnosticDate(lastEvent) : "Ainda não registrado"}</dd></div>
+            </dl>
+            {usesWhapiDiagnostics && webhookDiagnostics.status === "error" && (
+              <Alert tone="danger" title="O último webhook falhou">Confira os detalhes para suporte.</Alert>
             )}
-            {selectedProvider === "uazapi" && provider && (
-              <div className="space-y-2">
+            {usesWhapiDiagnostics && webhookDiagnostics.status === "message_event_missing" && (
+              <Alert tone="warning">O webhook responde, mas o evento de mensagem ainda precisa ser configurado.</Alert>
+            )}
+          </Card>
+        </div>
+
+        {activeProvider === "zapi" && transport && <WhatsAppProviderOperationsPanel key={transport.revision} revision={transport.revision} />}
+
+        {usesWhapiDiagnostics && (
+          <details className="kds-integration-disclosure kds-integration-support">
+            <DisclosureTrigger>API e diagnóstico para suporte</DisclosureTrigger>
+            <div className="kds-integration-stack">
+              <Field label="Endereço de recebimento">
+                <Input readOnly value={webhookUrl} action={
+                  <IconButton variant="icon" size="sm" aria-label="Copiar endereço da conexão" onClick={handleCopyWebhook} disabled={!webhookUrl}>
+                    <Copy aria-hidden="true" />
+                  </IconButton>
+                } />
+              </Field>
+              <Text tone="muted">
+                Configure os eventos de mensagens, status e canal no modo Body. A chave fica no servidor.
+                {webhookAuthentication === "header"
+                  ? ` Use o cabeçalho ${webhookHeaderName || "X-Kifer-Webhook-Secret"}.`
+                  : ` Use o parâmetro secret ou o cabeçalho ${webhookHeaderName || "X-Kifer-Webhook-Secret"}.`}
+              </Text>
+              {webhookDiagnostics.lastMessageWebhookAt && <Text tone="muted">Último evento de mensagem persistido: {formatDiagnosticDate(webhookDiagnostics.lastMessageWebhookAt)}.</Text>}
+              {webhookDiagnostics.status === "error" && (
+                <Alert tone="danger">{webhookDiagnostics.lastError || "Consulte os logs da função responsável pelo recebimento."}</Alert>
+              )}
+              {webhookDiagnostics.status === "message_event_missing" && (
+                <Text>Na Whapi, habilite o evento <strong>messages</strong>, ação <strong>post</strong>, método <strong>POST</strong> e modo <strong>Body</strong>.</Text>
+              )}
+              {!tokenConfigured && <Text>Peça ao suporte para configurar <code>WHAPI_TOKEN</code> com a chave da <TextLink href="https://whapi.cloud" target="_blank" rel="noopener noreferrer">Whapi Cloud</TextLink>.</Text>}
+            </div>
+          </details>
+        )}
+      </div>
+
+      {selectedProvider && provider && (
+        <Drawer open side="right" size="md" className="kds-crm-dialog kds-integration-drawer" onOpenChange={(open) => !open && closeProvider()}>
+          <DrawerHeader onClose={closeProvider}><DialogTitle>{providerNames[selectedProvider]}</DialogTitle></DrawerHeader>
+          <DrawerBody className="kds-integration-stack">
+            <dl className="kds-integration-facts">
+              <div><dt>Credenciais</dt><dd>{provider.configured ? "Cadastradas no servidor" : "Pendentes no servidor"}</dd></div>
+              <div><dt>Conexão</dt><dd>{provider.connected === true ? "Confirmada" : provider.connected === false ? "Indisponível" : "Ainda não verificada"}</dd></div>
+              <div><dt>Número</dt><dd>{provider.phone || "Ainda não informado"}</dd></div>
+              <div><dt>Última verificação</dt><dd>{provider.checkedAt ? formatDiagnosticDate(provider.checkedAt) : "Ainda não registrada"}</dd></div>
+            </dl>
+            {provider.capabilities?.remoteHistory === false && <Text>O histórico já recebido continua no CRM. Este provedor não oferece importação de mensagens anteriores.</Text>}
+            {provider.capabilities?.remoteHistory && !provider.capabilities.recoveryAfterReconnect && <Text>Use a sincronização manual após uma queda de conexão.</Text>}
+            {provider.capabilities?.forward === false && <Text>Encaminhar pelo WhatsApp está indisponível com este provedor.</Text>}
+            {provider.capabilities?.star === false && <Text>Marcar mensagens com estrela está indisponível com este provedor.</Text>}
+            {provider.error && <Alert tone="warning">{provider.error}</Alert>}
+            {selectedProvider !== "whapi" && (
+              <>
+                <Text tone="muted">{provider.lastWebhookAt ? `Último evento de recebimento · ${formatDiagnosticDate(provider.lastWebhookAt)}` : "Recebimento ainda não confirmado."}</Text>
+                {provider.lastInboundAt && <Text tone="muted">Última mensagem · {formatDiagnosticDate(provider.lastInboundAt)}</Text>}
+                <details className="kds-integration-disclosure">
+                  <DisclosureTrigger>Configuração avançada para suporte</DisclosureTrigger>
+                  <div className="kds-integration-stack">
+                    <Field label={`Endereço base da conexão · ${providerNames[selectedProvider]}`}><Input readOnly value={provider.webhookUrl ?? ""} /></Field>
+                    <Text tone="muted">Use o endereço nos eventos de recebimento, envio, status e conexão. Acrescente o parâmetro <code>secret</code> com a chave do servidor.</Text>
+                    {!provider.webhookConfigured && <Text>Chave de recebimento ausente no servidor.</Text>}
+                  </div>
+                </details>
+              </>
+            )}
+            {selectedProvider === "uazapi" && (
+              <div className="kds-integration-stack">
                 {provider.webhookVerified === false && <Alert tone="warning">O endereço ou os eventos do webhook precisam de revisão no painel da Uazapi.</Alert>}
                 {provider.webhookVerified === true && <Text>Endereço e eventos do webhook verificados.</Text>}
                 {provider.recoveryStatus === "offline" && <Alert tone="warning">Envios pausados até confirmar a reconexão.</Alert>}
@@ -420,232 +479,45 @@ export default function WhatsAppApiSettingsPanel() {
                 {provider.lastRecoveryAt && <Text>Última importação em {formatDiagnosticDate(provider.lastRecoveryAt)}. O WhatsApp pode disponibilizar apenas parte das mensagens.</Text>}
                 {pairing?.qr && <Image className="max-w-full w-48" src={pairing.qr} alt="QR Code para conectar o WhatsApp" />}
                 {pairing?.pairCode && <Text>Código de pareamento {pairing.pairCode}</Text>}
-                <div className="flex flex-wrap gap-2">
+                <div className="kds-integration-actions">
                   {provider.connected !== true && (
                     <>
-                      <Button variant="secondary" onClick={() => handleUazapiAction("connectUazapi")} disabled={!provider.configured || managingConnection || changingProvider || refreshingHealth}>Reconectar ou gerar QR Code</Button>
-                      <Button variant="secondary" onClick={() => handleUazapiAction("connectUazapi", true)} disabled={!provider.configured || managingConnection || changingProvider || refreshingHealth}>Gerar código de pareamento</Button>
+                      <Button variant="secondary" onClick={() => void handleUazapiAction("connectUazapi")} disabled={!provider.configured || providerBusy}>Reconectar ou gerar QR Code</Button>
+                      <Button variant="secondary" onClick={() => void handleUazapiAction("connectUazapi", true)} disabled={!provider.configured || providerBusy}>Gerar código de pareamento</Button>
                     </>
                   )}
-                  {provider.connected === true && <Button variant="secondary" onClick={() => setDisconnectConfirmation(true)} disabled={managingConnection || changingProvider || refreshingHealth}>Desconectar</Button>}
-                  {transport?.activeProvider === "uazapi" && <Button variant="secondary" onClick={() => handleUazapiAction("recoverHistory")} disabled={provider.connected !== true || provider.recoveryStatus === "recovering" || managingConnection || changingProvider || refreshingHealth}>Importar últimas 24 horas</Button>}
+                  {provider.connected === true && <Button variant="secondary" onClick={() => setDisconnectConfirmation(true)} disabled={providerBusy}>Desconectar</Button>}
+                  {activeProvider === "uazapi" && <Button variant="secondary" onClick={() => void handleUazapiAction("recoverHistory")} disabled={provider.connected !== true || provider.recoveryStatus === "recovering" || providerBusy}>Importar últimas 24 horas</Button>}
                 </div>
                 {disconnectConfirmation && (
-                  <div className="space-y-2">
-                    <Text>Desconectar remove o vínculo com o aparelho. Será preciso parear o WhatsApp novamente para voltar a enviar.</Text>
-                    <div className="flex flex-wrap gap-2">
-                      <Button variant="secondary" onClick={() => setDisconnectConfirmation(false)}>Cancelar</Button>
-                      <Button onClick={() => handleUazapiAction("disconnectUazapi")}>Confirmar desconexão</Button>
+                  <Alert tone="warning">
+                    <div className="kds-integration-stack">
+                      <Text>Desconectar remove o vínculo com o aparelho. Será preciso parear o WhatsApp novamente para voltar a enviar.</Text>
+                      <div className="kds-integration-actions">
+                        <Button variant="secondary" onClick={() => setDisconnectConfirmation(false)}>Cancelar</Button>
+                        <Button onClick={() => void handleUazapiAction("disconnectUazapi")} disabled={providerBusy}>Confirmar desconexão</Button>
+                      </div>
                     </div>
-                  </div>
+                  </Alert>
                 )}
               </div>
             )}
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={handleVerifyProvider} loading={refreshingHealth} disabled={!selectedProvider || changingProvider || managingConnection}>
-                Testar conexão
-              </Button>
-              {transport && selectedProvider && selectedProvider !== transport.activeProvider && (
-                <Button onClick={handleSwitchProvider} loading={changingProvider} disabled={refreshingHealth || managingConnection || !provider?.configured}>
-                  Ativar {providerNames[selectedProvider]}
-                </Button>
-              )}
-            </div>
-            {transport && selectedProvider !== transport.activeProvider && (
-              <div className="space-y-2">
-                <Text className="text-sm text-[var(--text-muted)]">
-                  A troca exige o mesmo número do canal principal e aguarda os envios em andamento. As filas ficam no CRM e usam o provedor ativo quando chegar a hora de enviar.
-                </Text>
-                <Switch
-                  checked={transferPending}
-                  disabled={changingProvider}
-                  onChange={(event) => setTransferPending(event.target.checked)}
-                  label="Se houver envios anteriores sem confirmação, permitir a troca e mantê-los retidos para revisão."
-                />
-              </div>
-            )}
-          </div>
-        </Card>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card>
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <div className="text-sm font-medium text-[var(--text-primary)]">
-                  Ativar canal para automações
-                </div>
-                <Text className="text-xs text-[var(--text-muted)]">
-                  Quando desligado, nenhum lead entra nos fluxos mesmo com a
-                  automação marcada como ativa.
-                </Text>
-              </div>
-              <Switch
-                checked={enabled}
-                onChange={(event) => setEnabled(event.target.checked)}
-                aria-label="Ativar canal para automações"
-              />
-            </div>
-            <Text className="mt-3 text-xs text-[var(--text-muted)]">
-              O disparo automático dos fluxos continua sendo controlado em
-              Automações e IA &gt; Automações.
-            </Text>
-          </Card>
-          <Alert
-            className="h-full"
-            tone={tokenConfigured ? "success" : "warning"}
-          >
-            <div className="space-y-1 text-sm">
-              <Text className="font-semibold">Acesso ao serviço de WhatsApp</Text>
-              <Text>
-                {tokenConfigured
-                  ? "A chave de acesso está configurada e protegida no sistema."
-                  : "Peça ao responsável pelo sistema para configurar a chave de acesso e concluir a conexão."}
-              </Text>
-            </div>
-          </Alert>
-          {(transport?.activeProvider === "whapi" || !transport) && <details className="kds-automation-global-settings lg:col-span-2">
-            <DisclosureTrigger>API e diagnóstico de recebimento</DisclosureTrigger>
-            <details className="group">
-              <summary className="cursor-pointer text-sm font-medium text-[var(--text-secondary)]">
-                Ajuda para configurar a conexão (responsável técnico)
-              </summary>
-              <Alert tone="info" className="mt-3">
-                <div className="flex items-start gap-3">
-                  <Info className="mt-0.5 h-5 w-5 shrink-0" />
-                  <div className="space-y-2 text-sm">
-                    <Text className="font-semibold">
-                      Como obter seu token da Whapi Cloud:
-                    </Text>
-                    <ol className="list-decimal list-inside space-y-1 ml-2">
-                      <li>
-                        Acesse{" "}
-                        <TextLink
-                          href="https://whapi.cloud"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline"
-                        >
-                          whapi.cloud
-                        </TextLink>{" "}
-                        e crie uma conta
-                      </li>
-                      <li>Após o login, vá para o painel de controle</li>
-                      <li>Configure um canal conectando seu WhatsApp</li>
-                      <li>Copie o token de autenticação do seu canal</li>
-                      <li>Adicione-o como <code>WHAPI_TOKEN</code> nos Edge Secrets do Supabase</li>
-                    </ol>
-                  </div>
+            {switching && (
+              <Alert tone="warning" title="Troca do provedor ativo">
+                <div className="kds-integration-stack">
+                  <Text>A troca exige o mesmo número do canal principal e aguarda os envios em andamento. As filas continuam no CRM e usam o provedor ativo na hora do envio.</Text>
+                  <Switch checked={transferPending} disabled={providerBusy} onChange={(event) => setTransferPending(event.target.checked)}
+                    label="Se houver envios anteriores sem confirmação, permitir a troca e mantê-los retidos para revisão." />
                 </div>
               </Alert>
-            </details>
-            <Card>
-              <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                <div className="space-y-1">
-                  <div className="text-sm font-medium text-[var(--text-primary)]">
-                    Configuração de recebimento (webhook)
-                  </div>
-                  <Text className="text-xs text-[var(--text-muted)]">
-                    {webhookAuthentication === "header"
-                      ? `Configure este endpoint na Whapi em Body mode com os eventos messages, statuses e channel, usando o header ${webhookHeaderName || "X-Kifer-Webhook-Secret"}.`
-                      : "Use este endereço na WHAPI Cloud no modo Body com os eventos de mensagens, status e canal. O suporte deve acrescentar a chave pelo parâmetro secret ou pelo cabeçalho X-Kifer-Webhook-Secret."}
-                  </Text>
-                  <Text className="text-xs text-[var(--text-muted)]">
-                    Status atual: <span className="font-semibold text-[var(--text-secondary)]">{formatConnectionStatusLabel(channelStatus)}</span>
-                    {channelPhone ? ` · ${channelPhone}` : ""}
-                  </Text>
-                </div>
-                <IconButton
-                  variant="secondary"
-                  size="md"
-                  onClick={handleRefreshHealth}
-                  loading={refreshingHealth}
-                  aria-label="Atualizar conexão do WhatsApp"
-                  title="Atualizar conexão do WhatsApp"
-                >
-                  {!refreshingHealth && <RefreshCcw className="kds-control-icon" aria-hidden="true" />}
-                </IconButton>
-              </div>
-
-              <div className="mt-3">
-                <Input
-                  readOnly
-                  value={webhookUrl}
-                  size="md"
-                  className="font-mono"
-                  action={(
-                    <IconButton
-                      variant="icon"
-                      size="sm"
-                      aria-label="Copiar endereço da conexão"
-                      title="Copiar endereço da conexão"
-                      onClick={handleCopyWebhook}
-                      disabled={!webhookUrl}
-                    >
-                      <Copy className="kds-control-icon" aria-hidden="true" />
-                    </IconButton>
-                  )}
-                />
-              </div>
-              {webhookAuthentication === "header" ? (
-                <Text className="mt-2 text-xs text-[var(--text-muted)]">
-                  O valor do header fica somente nos Edge Secrets e nao e exibido no painel.
-                </Text>
-              ) : (
-                <Text className="mt-2 text-xs text-[var(--text-muted)]">
-                  Se ao salvar essa URL na Whapi ela oferecer um campo de header customizado, prefira configurar {webhookHeaderName || "X-Kifer-Webhook-Secret"} lá e remover o `secret` da URL — mas se não houver esse campo (comum no plano/tela padrão), pode colar a URL como está.
-                </Text>
-              )}
-              <div className="mt-3">
-                {webhookDiagnostics.status === "message_event_missing" ? (
-                  <Alert tone="warning">
-                    <div className="space-y-1 text-xs">
-                      <Text className="font-semibold">O webhook responde, mas nenhuma mensagem chegou</Text>
-                      <Text>
-                        Na Whapi, edite este webhook e habilite o evento <strong>messages</strong>,
-                        ação <strong>post</strong>, método <strong>POST</strong> e modo <strong>Body</strong>.
-                        O evento de canal sozinho atualiza QR/AUTH, mas não entrega mensagens ao Inbox.
-                      </Text>
-                      {webhookDiagnostics.lastWebhookAt ? (
-                        <Text>Último evento geral: {formatDiagnosticDate(webhookDiagnostics.lastWebhookAt)}.</Text>
-                      ) : null}
-                    </div>
-                  </Alert>
-                ) : webhookDiagnostics.status === "error" ? (
-                  <Alert tone="danger">
-                    <div className="space-y-1 text-xs">
-                      <Text className="font-semibold">O último webhook falhou</Text>
-                      <Text>{webhookDiagnostics.lastError || "Consulte os logs da Edge Function."}</Text>
-                    </div>
-                  </Alert>
-                ) : webhookDiagnostics.status === "receiving_messages" ? (
-                  <Alert tone="success">
-                    <div className="space-y-1 text-xs">
-                      <Text className="font-semibold">Eventos de mensagem estão chegando</Text>
-                      {webhookDiagnostics.lastMessageWebhookAt ? (
-                        <Text>Último evento persistido: {formatDiagnosticDate(webhookDiagnostics.lastMessageWebhookAt)}.</Text>
-                      ) : null}
-                    </div>
-                  </Alert>
-                ) : (
-                  <Alert tone="info">
-                    <Text className="text-xs">
-                      Aguardando a primeira mensagem real. O botão de check da Whapi não testa o evento messages.post.
-                    </Text>
-                  </Alert>
-                )}
-              </div>
-            </Card>
-
-          </details>}
-        </div>
-
-        <div className="flex items-center justify-end border-t border-[var(--border-subtle)] pt-4">
-          <Button onClick={handleSave} loading={saving}>
-            {!saving && <Save className="kds-control-icon" />}
-            <span>{saving ? "Salvando..." : "Salvar configuração"}</span>
-          </Button>
-        </div>
-        {transport?.activeProvider === 'zapi' && <WhatsAppProviderOperationsPanel key={transport.revision} revision={transport.revision} />}
-      </div>
+            )}
+          </DrawerBody>
+          <DrawerFooter>
+            <Button variant="secondary" onClick={handleVerifyProvider} loading={refreshingHealth} disabled={providerBusy}>Testar conexão</Button>
+            {switching && <Button onClick={handleSwitchProvider} loading={changingProvider} disabled={providerBusy || !provider.configured}>Ativar {providerNames[selectedProvider]}</Button>}
+          </DrawerFooter>
+        </Drawer>
+      )}
     </PanelAdaptiveLoadingFrame>
   );
 }

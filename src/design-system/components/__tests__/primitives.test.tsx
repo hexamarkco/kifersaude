@@ -23,6 +23,7 @@ import {
   SegmentedControl,
   Select,
   SortableTableHead,
+  TabPanel,
   Tabs,
 } from '../../index';
 
@@ -133,7 +134,8 @@ test('Tabs and SegmentedControl support roving keyboard selection', () => {
     const [value, setValue] = useState<'a' | 'b'>('a');
     return (
       <>
-        <Tabs value={value} onChange={setValue} items={[{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]} />
+        <Tabs value={value} onChange={setValue} panelId="example-panel" items={[{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]} />
+        <TabPanel id="example-panel" value={value}>Conteúdo</TabPanel>
         <SegmentedControl value={value} onChange={setValue} items={[{ id: 'a', label: 'Grade' }, { id: 'b', label: 'Lista' }]} />
       </>
     );
@@ -143,7 +145,15 @@ test('Tabs and SegmentedControl support roving keyboard selection', () => {
   keyDown(tabs[0], 'ArrowRight');
   assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
   assert.equal(document.activeElement, tabs[1]);
-  assert.match(tabs[2].className, /kds-tab/);
+  const panel = container.querySelector('[role="tabpanel"]');
+  assert.equal(tabs[1].getAttribute('aria-controls'), panel?.id);
+  assert.equal(panel?.getAttribute('aria-labelledby'), tabs[1].id);
+  const options = container.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]');
+  assert.equal(options.length, 2);
+  assert.equal(options[1].getAttribute('aria-checked'), 'true');
+  keyDown(options[1], 'Home');
+  assert.equal(options[0].getAttribute('aria-checked'), 'true');
+  assert.equal(document.activeElement, options[0]);
   unmount();
 });
 

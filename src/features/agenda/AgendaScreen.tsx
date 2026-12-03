@@ -77,6 +77,7 @@ import {
   Textarea,
   IconButton,
   FilterSelect,
+  TabPanel,
   Tabs,
 } from "../../design-system";
 import ReminderSchedulerModal from "../../components/ReminderSchedulerModal";
@@ -1167,10 +1168,12 @@ export default function AgendaScreen() {
             className="kds-agenda-status-switcher"
             listClassName="flex-nowrap overflow-x-auto pb-1"
             ariaLabel="Visões da agenda"
+            panelId="agenda-view"
         />
 
         {error && <Alert tone="danger" title="Não foi possível concluir a operação">{error}</Alert>}
 
+        <TabPanel id="agenda-view" value={statusFilter === 'todos' ? calendarView : statusFilter} className="kds-view-panel">
         {showCalendar ? (
           <div className={`kds-agenda-workspace-grid${calendarView === "month" ? " kds-month-layout" : ""}`}>
             <AgendaCalendar
@@ -1252,6 +1255,7 @@ export default function AgendaScreen() {
           </>
         )}
 
+        </TabPanel>
         {filterDraft && (
           <Dialog open size="md" className="kds-crm-dialog kds-agenda-dialog kds-agenda-filter-dialog" onOpenChange={(open) => !open && setFilterDraft(null)}>
             <DialogHeader onClose={() => setFilterDraft(null)}>

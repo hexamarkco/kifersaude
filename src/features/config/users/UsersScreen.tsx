@@ -371,7 +371,7 @@ export default function UsersScreen({ createDialogOpen, onCreateDialogOpenChange
               placeholder="Buscar por usuário, e-mail ou perfil"
             />
           </div>
-          <FilterSelect value={profileFilter} onChange={setProfileFilter} options={[{ value: "all", label: "Todos os perfis" }, ...profileOptions]} includePlaceholderOption={false} neutralValues={["all"]} aria-label="Filtrar por perfil" />
+          <FilterSelect value={profileFilter} onChange={setProfileFilter} options={[{ value: "all", label: "Todos os perfis" }, ...profileOptions]} placeholder="Todos os perfis" includePlaceholderOption={false} neutralValues={["all"]} aria-label="Filtrar por perfil" />
           <Text className="shrink-0 kds-settings-result-count" role="status">
             {filteredUsers.length} {filteredUsers.length === 1 ? "usuário" : "usuários"}
           </Text>

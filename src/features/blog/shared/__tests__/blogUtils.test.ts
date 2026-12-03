@@ -3,6 +3,8 @@ import { test } from "vitest";
 
 import {
   buildBlogPostPayload,
+  countBlogWords,
+  hasBlogContent,
   createEmptyBlogFormData,
   estimateBlogReadTime,
   filterBlogPosts,
@@ -59,4 +61,20 @@ test("blog form helpers keep editor payloads aligned", () => {
   assert.equal(mappedFormData.meta_description, samplePost.excerpt);
   assert.equal(payload.author_id, "user-99");
   assert.equal(payload.published_at, null);
+});
+
+test("counts words across paragraphs and rejects empty rich text", () => {
+  assert.equal(countBlogWords("<h2>Duas palavras</h2><p>Mais três palavras</p>"), 5);
+  assert.equal(hasBlogContent("<p>&nbsp;</p><p><br></p>"), false);
+  assert.equal(hasBlogContent('<p><img src="https://example.com/capa.webp"></p>'), true);
+});
+
+test("saving a published article keeps its original publication date", () => {
+  const publishedAt = "2026-03-12T15:30:00.000Z";
+  const payload = buildBlogPostPayload({
+    formData: mapBlogPostToFormData(samplePost),
+    publishedAt,
+    now: new Date("2026-03-14T15:30:00.000Z"),
+  });
+  assert.equal(payload.published_at, publishedAt);
 });

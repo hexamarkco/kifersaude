@@ -3,7 +3,7 @@ import { Navigate, useLocation } from "react-router-dom";
 
 import { useAuth } from "../../contexts/AuthContext";
 import { useConfig } from "../../contexts/ConfigContext";
-import { Alert, Button, PageHeader, Tabs, type TabItem } from "../../design-system";
+import { Alert, Button, PageHeader, TabPanel, Tabs, type TabItem } from "../../design-system";
 import { useState } from "react";
 import AutomationHubScreen from "./AutomationHubScreen";
 import FormsScreen from "./forms/FormsScreen";
@@ -110,9 +110,28 @@ export default function ConfigPageScreen({ area = "settings" }: { area?: ConfigA
       onChange={handleTabChange}
       variant="underline"
       ariaLabel="Áreas de configurações"
+      panelId="settings-view"
       listClassName="kds-config-tabs-scrollable flex-nowrap overflow-x-auto"
       triggerClassName="shrink-0 whitespace-nowrap"
     />
+  );
+  const view = (
+    <>
+      {activeAllowedTab === "system" && <SystemSettingsScreen />}
+      {activeAllowedTab === "users" && <UsersScreen createDialogOpen={createUserDialogOpen} onCreateDialogOpenChange={setCreateUserDialogOpen} />}
+      {activeAllowedTab === "links" && (
+        <LinksScreen showPageHeader={false} createDialogOpen={createLinkDialogOpen} onCreateDialogOpenChange={setCreateLinkDialogOpen} />
+      )}
+      {activeAllowedTab === "forms" && (
+        <FormsScreen
+          showPageHeader={false}
+          createDialogOpen={createFormDialogOpen}
+          onCreateDialogOpenChange={setCreateFormDialogOpen}
+          onCreateAvailabilityChange={setCanCreateForm}
+          onEditorOpenChange={setIsFormEditorOpen}
+        />
+      )}
+    </>
   );
   return (
     <div className="kds-config-screen panel-page-shell kds-settings-area w-full">
@@ -125,26 +144,9 @@ export default function ConfigPageScreen({ area = "settings" }: { area?: ConfigA
         {areaNavigation}
       </PageHeader>
 
-      <div className="min-w-0">
-          {activeAllowedTab === "system" && <SystemSettingsScreen />}
-          {activeAllowedTab === "users" && <UsersScreen createDialogOpen={createUserDialogOpen} onCreateDialogOpenChange={setCreateUserDialogOpen} />}
-          {activeAllowedTab === "links" && (
-            <LinksScreen
-              showPageHeader={false}
-              createDialogOpen={createLinkDialogOpen}
-              onCreateDialogOpenChange={setCreateLinkDialogOpen}
-            />
-          )}
-          {activeAllowedTab === "forms" && (
-            <FormsScreen
-              showPageHeader={false}
-              createDialogOpen={createFormDialogOpen}
-              onCreateDialogOpenChange={setCreateFormDialogOpen}
-              onCreateAvailabilityChange={setCanCreateForm}
-              onEditorOpenChange={setIsFormEditorOpen}
-            />
-          )}
-      </div>
+      {areaNavigation
+        ? <TabPanel id="settings-view" value={activeAllowedTab} className="min-w-0">{view}</TabPanel>
+        : <div className="min-w-0">{view}</div>}
     </div>
   );
 }

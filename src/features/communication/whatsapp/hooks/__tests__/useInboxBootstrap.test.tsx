@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { test } from 'vitest';
 
 import { render } from '../../../../../testing-library/react';
@@ -25,6 +25,7 @@ test('inicia os três carregamentos do inbox e encerra o estado de bootstrap', a
   const view = render(<Harness options={options} />);
 
   try {
+    await act(async () => { await Promise.resolve(); });
     assert.deepEqual(calls, ['chats', 'operational', 'archived-count']);
     assert.deepEqual(loadingStates, [true]);
 
@@ -49,6 +50,7 @@ test('não altera o estado de loading quando o bootstrap termina após unmount',
     setLoading: (loading) => { loadingStates.push(typeof loading === 'function' ? loading(false) : loading); },
   };
   const view = render(<Harness options={options} />);
+  await act(async () => { await Promise.resolve(); });
   assert.deepEqual(loadingStates, [true]);
 
   view.unmount();
@@ -56,4 +58,25 @@ test('não altera o estado de loading quando o bootstrap termina após unmount',
   await act(async () => { await Promise.resolve(); });
 
   assert.deepEqual(loadingStates, [true]);
+});
+
+test('startup reads the inbox once after React replays the mounting effects', async () => {
+  const calls: string[] = [];
+  const Harness = () => {
+    useInboxBootstrap({
+      loadChats: () => { calls.push('conversas'); },
+      loadOperationalState: () => { calls.push('canal'); },
+      refreshArchivedChatsCount: () => { calls.push('arquivadas'); },
+      setLoading: (value) => { calls.push(value ? 'carregando' : 'concluído'); },
+    });
+    return null;
+  };
+
+  const view = render(<StrictMode><Harness /></StrictMode>);
+  try {
+    await act(async () => { await Promise.resolve(); });
+    assert.deepEqual(calls, ['carregando', 'conversas', 'canal', 'arquivadas', 'concluído']);
+  } finally {
+    view.unmount();
+  }
 });

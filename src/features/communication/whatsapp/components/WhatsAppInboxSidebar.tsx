@@ -65,6 +65,10 @@ type WhatsAppInboxSidebarProps = {
   messageSearchError: string | null;
   onRetrySearch: () => void;
   selectedChatId: string | null;
+  unresolvedConversation?: {
+    loading: boolean;
+    onReturnToList: () => void;
+  };
   connectedUserName: string | null;
   channelStatusLabel?: string;
   channelConnected?: boolean;
@@ -117,6 +121,7 @@ export function WhatsAppInboxSidebar({
   messageSearchError,
   onRetrySearch,
   selectedChatId,
+  unresolvedConversation,
   connectedUserName,
   channelStatusLabel,
   channelConnected,
@@ -214,6 +219,23 @@ export function WhatsAppInboxSidebar({
       </header>
 
       <div className="whatsapp-inbox-sidebar-scroll min-h-0 flex-1 overflow-y-auto p-0">
+        {unresolvedConversation && (
+          <Alert
+            className="m-3"
+            tone={unresolvedConversation.loading ? 'info' : 'warning'}
+            role="status"
+            title={unresolvedConversation.loading ? 'Buscando conversa' : 'Não foi possível abrir esta conversa'}
+            action={!unresolvedConversation.loading && (
+              <Button variant="secondary" size="sm" onClick={unresolvedConversation.onReturnToList}>
+                Voltar à lista
+              </Button>
+            )}
+          >
+            {unresolvedConversation.loading
+              ? 'Você já pode consultar a lista de conversas.'
+              : 'Busque o contato na lista para verificar se a conversa ainda está disponível.'}
+          </Alert>
+        )}
         {archivedSectionOpen ? (
           <div className="sticky top-0 z-[1] flex items-center gap-2 border-b bg-[var(--bg-surface)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">
             <Archive className="h-4 w-4 text-[var(--text-muted)]" />

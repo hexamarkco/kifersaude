@@ -1,6 +1,6 @@
 import { Text, Heading, FieldLabel } from '../../../design-system';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Calendar, FileText, Plus, Users } from "lucide-react";
+import { ArrowRight, Calendar, FileText, MoveRight, Plus, Users } from "lucide-react";
 
 import { useAuth } from "../../../contexts/AuthContext";
 import { useConfig } from "../../../contexts/ConfigContext";
@@ -17,9 +17,9 @@ import {
   OperationalMetricChip,
   OperationalStatusDot,
   Surface,
+  useHorizontalScrollHints,
 } from "../../../design-system";
 import { formatDateTimeFullBR } from "../../../lib/dateUtils";
-import { toast } from "../../../lib/toast";
 import type { Lead } from "../domain/types";
 import {
   listLeadsByStatuses,
@@ -50,6 +50,7 @@ export default function LeadKanbanBoard({
   const [draggedLead, setDraggedLead] = useState<Lead | null>(null);
   const [wipLimits, setWipLimits] = useState<Record<string, number>>({});
   const loadLeadsRequestIdRef = useRef(0);
+  const kanbanScrollRef = useRef<HTMLDivElement>(null);
 
   const statusColumns = useMemo(
     () =>
@@ -58,6 +59,7 @@ export default function LeadKanbanBoard({
         .sort((a, b) => a.ordem - b.ordem),
     [leadStatuses],
   );
+  useHorizontalScrollHints(kanbanScrollRef, !loading && statusColumns.length > 0);
   const leadsByStatusName = useMemo(() => {
     const grouped = new Map<string, Lead[]>();
 
@@ -197,35 +199,19 @@ export default function LeadKanbanBoard({
     };
   }, [wipLimits]);
 
-  const handleDrop = async (newStatusId: string) => {
-    if (!draggedLead || !canMoveLead) {
-      setDraggedLead(null);
-      return;
-    }
-
-    const lead = draggedLead;
-    const oldStatusName = lead.status;
-    const newStatusObj = statusColumns.find((status) => status.id === newStatusId);
-    if (!newStatusObj) {
-      setDraggedLead(null);
-      toast.error("Não foi possível identificar o novo status do lead.");
-      return;
-    }
-
-    const newStatusName = newStatusObj.nome;
-
-    if (oldStatusName === newStatusName) {
-      setDraggedLead(null);
-      return;
-    }
-
-    setDraggedLead(null);
-
+  const moveLead = async (lead: Lead, newStatusName: string) => {
+    if (!canMoveLead || lead.status === newStatusName) return;
     try {
       await onStatusChange(lead.id, newStatusName);
     } catch (error) {
       console.error("Erro ao atualizar status:", error);
     }
+  };
+
+  const handleDrop = (newStatusName: string) => {
+    const lead = draggedLead;
+    setDraggedLead(null);
+    if (lead) void moveLead(lead, newStatusName);
   };
 
   const getWipLimit = (statusId: string) => wipLimits[statusId] ?? 0;
@@ -280,8 +266,8 @@ export default function LeadKanbanBoard({
           Os leads já carregados foram preservados. Tente novamente para atualizar as colunas.
         </Alert>
       )}
-      <div className="kds-kanban-workspace">
-        <div className="kds-kanban-scroll overflow-x-auto pb-4 snap-x snap-mandatory">
+      <div className="kds-kanban-workspace kds-scroll-hint">
+        <div ref={kanbanScrollRef} className="kds-kanban-scroll overflow-x-auto pb-4 snap-x snap-mandatory">
           <div className="kds-kanban-track">
             {statusColumns.map((column) => {
               const columnLeads = leadsByStatusName.get(column.nome) ?? [];
@@ -298,7 +284,7 @@ export default function LeadKanbanBoard({
                       : "bg-[var(--bg-surface)]"
                   }`}
                   onDragOver={(event) => event.preventDefault()}
-                  onDrop={() => void handleDrop(column.id)}
+                  onDrop={() => handleDrop(column.nome)}
                 >
                   <div className="kds-kanban-column-heading flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -349,7 +335,16 @@ export default function LeadKanbanBoard({
                             <div className="kds-kanban-card-footer">
                               <span className="kds-record-date">{lead.proximo_retorno ? <><Calendar aria-hidden="true" />{formatDateTimeFullBR(lead.proximo_retorno)}</> : 'Sem retorno'}</span>
                               <span className="truncate" title={lead.origem || undefined}>{lead.origem || 'Sem origem'}</span>
-                              <RecordActions visibleCount={0} label="Ações do lead" actions={[{ label: 'Abrir detalhes do lead', icon: ArrowRight, onClick: () => onLeadClick?.(lead) }, ...(onConvertToContract ? [{ label: 'Converter em contrato', icon: FileText, onClick: () => onConvertToContract(lead) }] : [])]} />
+                              <RecordActions visibleCount={0} label={`Ações de ${lead.nome_completo}`} actions={[
+                                { label: 'Abrir detalhes do lead', icon: ArrowRight, onClick: () => onLeadClick?.(lead) },
+                                ...(onConvertToContract ? [{ label: 'Converter em contrato', icon: FileText, onClick: () => onConvertToContract(lead) }] : []),
+                                ...(canMoveLead ? statusColumns.filter((stage) => stage.nome !== lead.status).map((stage) => ({
+                                  label: stage.nome,
+                                  icon: MoveRight,
+                                  menuGroup: 'Mover para etapa',
+                                  onClick: () => void moveLead(lead, stage.nome),
+                                })) : []),
+                              ]} />
                             </div>
                           </Surface>
                         );

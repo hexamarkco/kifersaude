@@ -1462,6 +1462,7 @@ export default function WhatsAppCampaignsScreen() {
                               )}
                             </div>
                             <Tabs
+                              selection
                               items={copyLabels.map((label) => ({ id: label, label: `Copy ${label}` }))}
                               value={editingCopy}
                               onChange={setSelectedCopyLabel}

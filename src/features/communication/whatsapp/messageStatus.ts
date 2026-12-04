@@ -70,6 +70,7 @@ export const getMessageDisplayMetadataSignature = (message?: CommWhatsAppMessage
   return JSON.stringify({
     quote: metadata.quote ?? null,
     contact_card: metadata.contact_card ?? null,
+    call: metadata.call ?? null,
     link_preview: metadata.link_preview ?? null,
     forwarded: metadata.forwarded === true,
     invite: metadata.invite ?? null,
@@ -136,16 +137,22 @@ export const mergeCommWhatsAppMessage = (
   const mediaUrl = incoming.media_url || previous.media_url || null;
   const statusUpdatedAt = pickStatusUpdatedAt(previous.status_updated_at, incoming.status_updated_at);
   const normalizedStatus = normalizeDeliveryStatus(resolvedStatus);
+  const previousCall = readMetadata(previous).call;
+  const incomingCall = readMetadata(incoming).call;
+  const callPriority = (call: unknown) =>
+    call && typeof call === 'object' && 'priority' in call && typeof call.priority === 'number' ? call.priority : 0;
+  const preserveCall = base.message_type === 'call' && callPriority(previousCall) > callPriority(incomingCall);
 
   return {
     ...overlay,
     ...base,
+    ...(preserveCall ? { message_at: previous.message_at } : {}),
     external_message_id: incoming.external_message_id ?? previous.external_message_id ?? null,
     delivery_status: resolvedStatus,
     status_updated_at: statusUpdatedAt,
     error_message: SUCCESS_STATUSES.has(normalizedStatus) ? null : (incoming.error_message ?? previous.error_message ?? null),
     media_url: mediaUrl,
-    metadata: mergedMetadata,
+    metadata: preserveCall ? { ...mergedMetadata, call: previousCall } : mergedMetadata,
   };
 };
 

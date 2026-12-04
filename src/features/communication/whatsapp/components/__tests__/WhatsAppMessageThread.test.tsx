@@ -161,6 +161,36 @@ test('mantém o horário no contêiner transparente da figurinha', () => {
   assertMediaStampInsideBubble(markup);
 });
 
+test('mostra a ligação recebida enquanto toca e mantém seu registro quando o aviso expira', async () => {
+  vi.useFakeTimers();
+  const callAt = new Date().toISOString();
+  const message: CommWhatsAppMessage = {
+    ...createMessage('incoming-call', 'call'), direction: 'system', media_url: null,
+    external_message_id: 'call:uazapi:instance:incoming-call', text_content: 'Ligação recebida',
+    message_at: callAt, metadata: { call: { direction: 'inbound', state: 'ringing', event_at: callAt } },
+  };
+  const view = render(createThread([{ type: 'message', key: message.id, message }], [message]));
+  try {
+    assert.match(view.container.textContent ?? '', /Cliente está ligando/);
+    assert.equal(view.container.querySelector('time')?.dateTime, callAt);
+    assert.equal(view.container.querySelector('[aria-label="Reagir à mensagem"]'), null);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    assert.match(view.container.textContent ?? '', /Ligação recebida/);
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
+});
+
+test('mostra o resultado e a duração de uma ligação feita', () => {
+  const message: CommWhatsAppMessage = {
+    ...createMessage('outgoing-call', 'call'), direction: 'system', media_url: null,
+    text_content: 'Ligação realizada',
+    metadata: { call: { direction: 'outbound', state: 'answered', duration_seconds: 75 } },
+  };
+  assert.match(renderThread([{ type: 'message', key: message.id, message }], [message]), /Ligação realizada.*Atendida.*1 min 15 s/);
+});
+
 test('mantém o horário do último item de grupo inbound afastado da borda', () => {
   const firstMessage = createMessage('image-1', 'image');
   const lastMessage = createMessage('image-2', 'image');

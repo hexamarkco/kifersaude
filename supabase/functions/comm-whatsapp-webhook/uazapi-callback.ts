@@ -7,6 +7,7 @@ import { beginWhatsAppOperation, finishWhatsAppOperation, readWhatsAppTransport 
 import { createUazapiAdapter, getUazapiCredentials, httpsOrigin } from '../_shared/comm-whatsapp/uazapi.ts';
 import { normalizeUazapiReceipts } from '../_shared/comm-whatsapp/uazapi-events.ts';
 import { ingestUazapiMessage } from '../_shared/comm-whatsapp/uazapi-ingest.ts';
+import { normalizeUazapiCall, recordWhatsAppCall } from './call-events.ts';
 
 declare const Deno: { env: { get(key: string): string | undefined } };
 
@@ -83,12 +84,18 @@ export async function handleUazapiCallback(
       }
       return Response.json({ success: true, skipped: 'inactive_provider' });
     }
-    if (!['messages', 'history', 'presence'].includes(type)) return Response.json({ success: true, skipped: 'unsupported_event' });
+    if (!['messages', 'history', 'presence', 'call'].includes(type)) return Response.json({ success: true, skipped: 'unsupported_event' });
 
     reservation = (await beginWhatsAppOperation(admin, state)).id;
-    if (type === 'history') {
+    if (type === 'call') {
+      await recordWhatsAppCall(admin, channel.id, normalizeUazapiCall(payload, credentials.instanceId));
+    } else if (type === 'history') {
       if (payload.event === 'messages' && Array.isArray(payload.messages)) {
         for (const message of payload.messages) await ingestUazapiMessage(admin, channel, credentials.instanceId, message);
+      } else if (payload.event === 'calls' && Array.isArray(payload.calls)) {
+        for (const event of payload.calls) {
+          await recordWhatsAppCall(admin, channel.id, normalizeUazapiCall({ type: 'CallLog', owner: payload.owner, event }, credentials.instanceId));
+        }
       }
     } else if (type === 'messages') {
       const message = record(payload.message);
@@ -118,7 +125,7 @@ export async function handleUazapiCallback(
     }
     return Response.json({ success: true });
   } catch {
-    console.error('[uazapi-webhook] falha no processamento', { kind: ['messages', 'messages_update', 'connection', 'history', 'presence'].includes(type) ? type : 'other' });
+    console.error('[uazapi-webhook] falha no processamento', { kind: ['messages', 'messages_update', 'connection', 'history', 'presence', 'call'].includes(type) ? type : 'other' });
     return Response.json({ error: 'Não foi possível processar o evento.' }, { status: 503 });
   } finally {
     if (reservation) await finishWhatsAppOperation(admin, reservation);

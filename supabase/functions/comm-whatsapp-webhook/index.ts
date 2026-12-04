@@ -2,6 +2,7 @@ import { beginWhatsAppOperation, finishWhatsAppOperation, readWhatsAppTransport 
 import { messageProvider, type WhatsAppProvider } from '../_shared/comm-whatsapp/contracts.ts';
 import { handleUazapiCallback } from './uazapi-callback.ts';
 import { handleZapiCallback } from './zapi-callback.ts';
+import { normalizeWhapiCall, recordWhatsAppCall } from './call-events.ts';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { dispatchPendingAutonomousReply } from '../_shared/ai-autonomous-dispatch.ts';
 import { getMessageContent } from '../_shared/comm-whatsapp-transcript.ts';
@@ -716,6 +717,13 @@ Deno.serve(async (req: Request) => {
         last_error: null,
       })
       .eq('id', channel.id);
+
+    if (eventType === 'calls' && eventAction === 'post' && Array.isArray(payload.calls)) {
+      const instanceId = incomingChannelId || channel.whapi_channel_id || '';
+      for (const item of payload.calls) {
+        await recordWhatsAppCall(supabaseAdmin, channel.id, normalizeWhapiCall(item, instanceId, channel.phone_number));
+      }
+    }
 
     // Não condicionar ao `event.type`: no body customizado da Whapi esse
     // envelope pode não existir, embora `messages`, `message` ou `data`

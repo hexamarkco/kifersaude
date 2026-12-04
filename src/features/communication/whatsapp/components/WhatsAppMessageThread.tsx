@@ -1,7 +1,8 @@
 import { LoadingMonogram, LoadingState, MessageHistorySkeleton, Text } from '../../../../design-system';
 import { ActionSurface } from '../../../../design-system';
 import type { MutableRefObject, ReactNode, UIEventHandler } from 'react';
-import { ChevronUp, Forward, Info, PhoneMissed, Pin, Smile, Star, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronUp, Forward, Info, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Pin, Smile, Star, Users } from 'lucide-react';
 
 import { Button, Checkbox } from '../../../../design-system';
 import { cx } from '../../../../lib/cx';
@@ -29,6 +30,57 @@ import { WhatsAppMessageBody } from './WhatsAppMessageContent';
 
 type MessageElementRefs = MutableRefObject<Record<string, HTMLDivElement | null>>;
 type ButtonElementRefs = MutableRefObject<Record<string, HTMLButtonElement | null>>;
+
+const callStatusLabels = new Map([
+  ['answered', 'Atendida'],
+  ['missed', 'Não atendida'],
+  ['rejected', 'Recusada'],
+  ['canceled', 'Cancelada'],
+  ['failed', 'Falhou'],
+]);
+
+function WhatsAppCallEvent({ message }: { message: CommWhatsAppMessage }) {
+  const details = message.metadata.call;
+  const call = details && typeof details === 'object' ? details as Record<string, unknown> : {};
+  const state = typeof call.state === 'string' ? call.state : '';
+  const outbound = call.direction === 'outbound';
+  const inbound = call.direction === 'inbound';
+  const eventAt = typeof call.event_at === 'string' ? Date.parse(call.event_at) : 0;
+  const expiresAt = state === 'ringing' && Number.isFinite(eventAt) ? eventAt + 60_000 : 0;
+  const [expiredAt, setExpiredAt] = useState(0);
+
+  useEffect(() => {
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) return;
+    const timeout = window.setTimeout(() => setExpiredAt(expiresAt), remaining);
+    return () => window.clearTimeout(timeout);
+  }, [expiresAt]);
+
+  const ringing = expiresAt > Date.now() && expiresAt !== expiredAt && (inbound || outbound);
+  const title = ringing ? (outbound ? 'Ligando para o cliente…' : 'Cliente está ligando…')
+    : inbound && state === 'missed' ? 'Ligação perdida'
+    : message.text_content?.trim() || 'Ligação';
+  const description = inbound && state === 'missed' ? null : callStatusLabels.get(state);
+  const duration = typeof call.duration_seconds === 'number' && call.duration_seconds > 0
+    ? [
+      call.duration_seconds >= 60 ? `${Math.floor(call.duration_seconds / 60)} min` : '',
+      call.duration_seconds % 60 ? `${call.duration_seconds % 60} s` : '',
+    ].filter(Boolean).join(' ') : null;
+  const CallIcon = state === 'missed' ? PhoneMissed : outbound ? PhoneOutgoing : inbound ? PhoneIncoming : Phone;
+
+  return (
+    <>
+      <CallIcon size={14} aria-hidden="true" />
+      <span>
+        {title}
+        {call.video === true ? ' · Vídeo' : ''}
+        {description ? ` · ${description}` : ''}
+        {duration ? ` · ${duration}` : ''}
+      </span>
+      <time dateTime={message.message_at} title={formatMessageTime(message.message_at)}>{formatMessageClock(message.message_at)}</time>
+    </>
+  );
+}
 
 export type InboxForwardSelection = {
   selectedMessageIds: ReadonlySet<string>;
@@ -295,7 +347,8 @@ export function WhatsAppMessageThread({
                       && !getEditedMessageInfo(message).edited && !hasLink
                       && !message.text_content?.includes('\n') && (message.text_content?.length ?? 0) <= 42;
                     const isEvent = !deleted && (message.direction === 'system' || ['system', 'call', 'pin', 'action'].includes(kind));
-                    const EventIcon = kind === 'call' ? PhoneMissed : kind === 'pin' ? Pin : kind === 'action' ? Users : Info;
+                    const isCall = isEvent && kind === 'call' && message.direction === 'system' && Boolean(message.metadata.call);
+                    const EventIcon = kind === 'call' ? Phone : kind === 'pin' ? Pin : kind === 'action' ? Users : Info;
                     const messageBubbleClass = isEvent ? 'kds-inbox-event' : cx(
                       getMessageBubbleClasses(message.direction), 'kds-inbox-bubble',
                       ((kind !== 'text' && kind !== 'sticker') || hasLink) && 'kds-inbox-bubble-wide',
@@ -412,7 +465,7 @@ export function WhatsAppMessageThread({
                                 handleOpenMessageActionMenuFromContext(message.id, { x: event.clientX, y: event.clientY });
                               }}
                             >
-                              {isEvent ? <EventIcon size={14} aria-hidden="true" /> : null}
+                              {isEvent && !isCall ? <EventIcon size={14} aria-hidden="true" /> : null}
                             {isGroupMessage && message.sender_name ? (
                               <Text className="kds-inbox-message-flag">{message.sender_name}</Text>
                             ) : null}
@@ -422,7 +475,7 @@ export function WhatsAppMessageThread({
                                 Encaminhada
                               </Text>
                             ) : null}
-                              <WhatsAppMessageBody
+                              {isCall ? <WhatsAppCallEvent message={message} /> : <WhatsAppMessageBody
                                 message={message}
                                 onOpenImage={setLightboxMessageId}
                                 onOpenQuotedMessage={handleOpenQuotedMessage}
@@ -435,7 +488,7 @@ export function WhatsAppMessageThread({
                                 mediaSending={mediaSending}
                                 mediaSendingProgress={mediaSendingProgress}
                                 onCancelMediaUpload={mediaUploadProgress?.attachmentId === message.id ? handleCancelMediaUpload : undefined}
-                              />
+                              />}
                               {failed && message.direction === 'outbound' ? (
                                 <div className="kds-inbox-failure">
                                   <Text>Não foi possível enviar.</Text>

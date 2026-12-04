@@ -48,6 +48,22 @@ test('advances statuses monotonically', () => {
   assert.equal(resolveDeliveryStatus('delivered', 'read'), 'read');
 });
 
+test('preserva o resultado da ligação se uma consulta atrasada ainda a trouxer tocando', () => {
+  const ringing = baseMessage({
+    direction: 'system', message_type: 'call',
+    metadata: { call: { priority: 2, state: 'ringing' } },
+  });
+  const finished = {
+    ...ringing,
+    message_at: '2026-05-27T09:59:59.000Z',
+    metadata: { call: { priority: 5, state: 'answered', duration_seconds: 15 } },
+  };
+  const [merged] = mergeCommWhatsAppMessages([finished], [ringing]);
+  assert.deepEqual(merged.metadata.call, finished.metadata.call);
+  assert.equal(merged.message_at, finished.message_at);
+  assert.notEqual(getMessageDisplayMetadataSignature(ringing), getMessageDisplayMetadataSignature(finished));
+});
+
 test('does not regress statuses', () => {
   assert.equal(resolveDeliveryStatus('read', 'delivered'), 'read');
   assert.equal(resolveDeliveryStatus('sent', 'pending'), 'sent');

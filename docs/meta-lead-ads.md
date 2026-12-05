@@ -301,6 +301,13 @@ Meta Ads → Consultar contatos e sinais** e confirma **Registrar revogação**.
 Isso bloqueia próximos envios vinculados às autorizações anteriores daquele
 contato no CRM. Uma requisição externa já iniciada pode terminar.
 
+Para publicar os controles sem interromper a captação, mantenha a API de
+Conversões desativada, aplique as migrations de escopo e consentimento nessa
+ordem e só então publique `meta-ads-worker`, `meta-ads-admin` e o frontend.
+Confira a importação de um formulário legado com o envio desativado. Depois
+da aprovação do novo formulário na Meta, mapeie seu ID à pergunta comercial
+em **Configurações → Integrações → Meta Ads** antes de vinculá-lo ao anúncio.
+
 Provisionar no servidor `META_CAPI_ACCESS_TOKEN`, `META_CAPI_DATASET_ID`,
 `META_CAPI_QUALIFIED_EVENT`, `META_CAPI_CONTRACT_EVENT` e
 `META_CAPI_AUTHORIZATION_REFERENCE`. A flag `META_CAPI_COMPLIANCE_APPROVED` deve

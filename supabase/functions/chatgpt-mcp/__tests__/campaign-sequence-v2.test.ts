@@ -44,10 +44,10 @@ describe('MCP campaign variation sequences v2', () => {
     ]);
     const keepBlock = normalizeMcpCampaignStages([{
       split_by_line_breaks: false,
-      variations: { A: ['Olá\\nTudo bem?'] },
+      variations: { A: ['Olá\nTudo bem?'], B: ['Bom dia\nPodemos falar?'] },
     }]);
     expect(keepBlock.ok).toBe(true);
-    if (keepBlock.ok) expect(keepBlock.steps.map((row) => row.message)).toEqual(['Olá\\nTudo bem?']);
+    if (keepBlock.ok) expect(keepBlock.steps.map((row) => row.message)).toEqual(['Olá\nTudo bem?', 'Bom dia\nPodemos falar?']);
   });
 
   it('uses explicit separators in both campaign modes and keeps media on the first bubble', () => {

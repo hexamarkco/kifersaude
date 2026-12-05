@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 
 import type { CommWhatsAppChat, CommWhatsAppMessage } from '../domain/types';
 import { getQuotePayloadFromMessage } from '../domain/messagePresentation';
-import { splitWhatsAppMessageSegments } from '../../../../lib/whatsAppMessageSegments';
+import { splitIntoBubbles } from '../../../../lib/whatsAppMessageSegments';
 import { toast } from '../../../../lib/toast';
 import type { ComposerSendLock } from '../components/composerSendLock';
 import type { MediaUploadProgress } from '../domain/mediaUploadState';
@@ -114,9 +114,15 @@ export const useInboxMessageSending = ({
 
     const resolvedMessageDraft = resolveComposerVariables(messageDraft);
     const text = resolvedMessageDraft.trim();
-    const textSegments = splitWhatsAppMessageSegments(resolvedMessageDraft);
+    let textSegments: string[];
+    try {
+      textSegments = splitIntoBubbles(resolvedMessageDraft);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Texto inválido.');
+      return;
+    }
     const attachmentsSnapshot = [...pendingAttachments];
-    if (!text && attachmentsSnapshot.length === 0) return;
+    if (textSegments.length === 0 && attachmentsSnapshot.length === 0) return;
 
     if (sendDisabledReason) {
       toast.error(sendDisabledReason);

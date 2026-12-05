@@ -44,10 +44,29 @@ describe('MCP campaign variation sequences v2', () => {
     ]);
     const keepBlock = normalizeMcpCampaignStages([{
       split_by_line_breaks: false,
-      variations: { A: ['Olá\\nTudo bem?'] },
+      variations: { A: ['Olá\nTudo bem?'], B: ['Bom dia\nPodemos falar?'] },
     }]);
     expect(keepBlock.ok).toBe(true);
-    if (keepBlock.ok) expect(keepBlock.steps.map((row) => row.message)).toEqual(['Olá\\nTudo bem?']);
+    if (keepBlock.ok) expect(keepBlock.steps.map((row) => row.message)).toEqual(['Olá\nTudo bem?', 'Bom dia\nPodemos falar?']);
+  });
+
+  it('uses explicit separators in both campaign modes and keeps media on the first bubble', () => {
+    for (const legacy of [true, false]) {
+      const result = normalizeMcpCampaignStages([{
+        split_by_line_breaks: legacy,
+        variations: {
+          A: [{ message: 'a\nb\n---\nc', media_storage_path: 'test/image.png' }],
+          B: ['---\nx\n---\ny\n---'],
+        },
+      }]);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        const a = result.steps.filter((row) => row.variant_label === 'A');
+        expect(a.map((row) => row.message)).toEqual(['a\nb', 'c']);
+        expect(a[0].media_storage_path).toBe('test/image.png');
+        expect(a[1].media_storage_path).toBeUndefined();
+      }
+    }
   });
 
   it('rejeita letras não contíguas, duplicidade de posições e sequências longas', () => {

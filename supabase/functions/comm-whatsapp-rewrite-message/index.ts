@@ -1,3 +1,4 @@
+import { splitIntoBubbles } from '../_shared/outgoing-bubbles.ts';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { authorizeDashboardUser } from '../_shared/dashboard-auth.ts';
 import { resolveMcpServiceActor } from '../_shared/mcp-internal-actor.ts';
@@ -166,6 +167,7 @@ Deno.serve(async (req: Request) => {
       conversationContext ? `Contexto recente da conversa para adaptar a mensagem:\n${conversationContext}` : '',
       customInstructions ? `Instrucoes extras desta reescrita:\n${customInstructions}` : '',
       aiConfig?.outputInstructions || 'Retorne apenas a mensagem final pronta para enviar, sem aspas, sem markdown, sem titulos e sem explicacoes.',
+      'FORMATO DE BALÕES: retorne um único rascunho. Quando houver mais de um balão, separe-os com uma linha contendo apenas ---. Preserve as quebras de linha internas de cada balão.',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -191,7 +193,7 @@ Deno.serve(async (req: Request) => {
       edgeFunction: 'comm-whatsapp-rewrite-message',
     });
 
-    const rewrittenText = sanitizeGeneratedText(result.text);
+    const rewrittenText = splitIntoBubbles(sanitizeGeneratedText(result.text)).join('\n---\n');
     if (!rewrittenText) {
       throw new Error('A IA nao retornou uma reescrita valida.');
     }

@@ -1,3 +1,4 @@
+import { splitIntoBubbles } from '../_shared/outgoing-bubbles.ts';
 import { createWhatsAppDispatch, dispatchWhatsAppText, isWhatsAppDispatchPaused, readWhatsAppTransport, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { isServiceRoleRequest } from '../_shared/dashboard-auth.ts';
@@ -105,15 +106,6 @@ const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
 const MAX_BATCH_SIZE = 10;
 const SCHEDULED_MEDIA_BUCKET = 'comm-whatsapp-scheduled-media';
 const SCHEDULED_MEDIA_URL_PREFIX = `storage://${SCHEDULED_MEDIA_BUCKET}/`;
-
-function splitMessageSegments(text: string): string[] {
-  const normalized = text.replace(/\r\n/g, '\n').trim();
-  if (!normalized) return [];
-  return normalized
-    .split(/\n\s*---\s*\n/g)
-    .map((segment) => segment.trim())
-    .filter(Boolean);
-}
 
 function normalizeComparable(value: string | null | undefined): string {
   return String(value ?? '')
@@ -785,9 +777,10 @@ async function processSequenceBatch(
 
         let result: { externalMessageId: string; deliveryStatus: string };
         if (message.message_type === 'text') {
-          const segments = splitMessageSegments(message.text_content ?? '');
-          if (segments.length <= 1) {
-            result = await sendTextMessage(admin, channelRow, message, token);
+          const segments = splitIntoBubbles(message.text_content ?? '');
+          if (segments.length === 0) throw new Error('A mensagem agendada não contém nenhum balão de texto.');
+          if (segments.length === 1) {
+            result = await sendTextMessage(admin, channelRow, { ...message, text_content: segments[0] }, token);
           } else {
             let lastResult = { externalMessageId: '', deliveryStatus: '' };
             for (const [segmentIndex, segment] of segments.entries()) {
@@ -905,9 +898,10 @@ async function processBatch(
       let result: { externalMessageId: string; deliveryStatus: string };
 
       if (msg.message_type === 'text') {
-        const segments = splitMessageSegments(msg.text_content ?? '');
-        if (segments.length <= 1) {
-          result = await sendTextMessage(admin, channelRow, msg, token);
+        const segments = splitIntoBubbles(msg.text_content ?? '');
+        if (segments.length === 0) throw new Error('A mensagem agendada não contém nenhum balão de texto.');
+        if (segments.length === 1) {
+          result = await sendTextMessage(admin, channelRow, { ...msg, text_content: segments[0] }, token);
         } else {
           let lastResult = { externalMessageId: '', deliveryStatus: '' };
           for (const [segmentIndex, segment] of segments.entries()) {

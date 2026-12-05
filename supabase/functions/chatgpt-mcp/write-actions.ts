@@ -1,3 +1,4 @@
+import { previewOutgoingBubbles } from '../_shared/outgoing-bubbles.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.57.4';
 import {
   buildWhapiDirectChatId,
@@ -133,10 +134,7 @@ const parseDate = (value: unknown): string | null => {
   return raw && Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 };
 
-const messagePartsCount = (message: string) => {
-  const normalized = message.replace(/\r\n/g, '\n').trim();
-  return normalized ? normalized.split(/\n\s*---\s*\n/g).filter(Boolean).length : 0;
-};
+const messagePartsCount = (message: string) => previewOutgoingBubbles(message).length;
 
 const isBeforeCommercialFollowUpHour = (value: unknown) => {
   const scheduledAt = parseDate(value);

@@ -1,3 +1,5 @@
+import { splitIntoBubbles } from '../_shared/outgoing-bubbles.ts';
+
 /**
  * Contrato de variações do Disparos, espelhando o modelo de mensagens
  * independentes do editor (A..Z). Só prepara payload, nunca dispara.
@@ -58,14 +60,15 @@ export const normalizeMcpCampaignStages = (value: unknown): McpNormalizedCampaig
           return { ok: false, error: 'Caminho de mídia inválido.' };
         }
         const rawMessage = trim(entry.message);
-        const parts = stage.split_by_line_breaks !== false && !mediaPath
-          ? rawMessage.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-          : [rawMessage];
-        if (!parts.length || parts.some((part) => !part || part.length > 4096)) {
-          return { ok: false, error: 'Cada balão precisa ter texto válido de até 4096 caracteres.' };
+        let parts: string[];
+        try {
+          parts = splitIntoBubbles(rawMessage, stage.split_by_line_breaks !== false && !mediaPath);
+        } catch (error) {
+          return { ok: false, error: error instanceof Error ? error.message : 'Texto inválido.' };
         }
-        for (const message of parts) {
-          messages.push({ message, ...(mediaPath !== undefined ? { media_storage_path: mediaPath } : {}) });
+        if (!parts.length) return { ok: false, error: 'Cada balão precisa ter texto válido de até 4096 caracteres.' };
+        for (const [index, message] of parts.entries()) {
+          messages.push({ message, ...(index === 0 && mediaPath !== undefined ? { media_storage_path: mediaPath } : {}) });
         }
       }
       if (messages.length > 30) return { ok: false, error: 'Máximo de 30 balões por variação e etapa.' };

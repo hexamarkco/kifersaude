@@ -1,3 +1,4 @@
+import { splitIntoBubbles } from '../_shared/outgoing-bubbles.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { authorizeDashboardUser } from '../_shared/dashboard-auth.ts';
 import { resolveMcpServiceActor } from '../_shared/mcp-internal-actor.ts';
@@ -270,7 +271,7 @@ Deno.serve(async (req: Request) => {
       '',
       'REGRAS DE CONDUTA:',
       aiConfig?.outputInstructions || [
-        '- MENSAGEM UNICA: retorne UMA unica mensagem pronta para enviar. Sem versoes, sem alternativas, sem marcacao.',
+        '- RASCUNHO UNICO: retorne apenas uma resposta pronta para enviar. Sem versões ou alternativas.',
         '- NUNCA use listas, bullets ou checklists para coletar dados. Uma unica pergunta por vez.',
         '- Seja curta e objetiva. Nao antecipe etapas nem faca roteiro completo.',
         '- Use o nome do lead se fizer sentido. Nao force.',
@@ -278,6 +279,7 @@ Deno.serve(async (req: Request) => {
         '- Se faltar informacao para avancar, faca UMA pergunta objetiva — a mais importante agora.',
         '- Retorne SOMENTE o texto final. Sem markdown, sem aspas, sem titulo, sem explicacao.',
       ].join('\n'),
+      'FORMATO DE BALÕES: retorne um único rascunho. Quando houver mais de um balão, separe-os com uma linha contendo apenas ---. Preserve as quebras de linha internas de cada balão.',
       mode === 'complete_draft'
         ? '- MODE: complete_draft — o usuario ja comecou a digitar. Complete ou refine o rascunho mantendo a intencao original.'
         : '- MODE: suggest_reply — sugira a melhor proxima resposta. Se a ultima for sua, gere acompanhamento natural. Senao, responda ao cliente.',
@@ -323,7 +325,7 @@ Deno.serve(async (req: Request) => {
       edgeFunction: 'comm-whatsapp-suggest-reply',
     });
 
-    const text = sanitizeGeneratedText(result.text);
+    const text = splitIntoBubbles(sanitizeGeneratedText(result.text)).join('\n---\n');
     if (!text) throw new Error('A IA nao retornou uma sugestao valida.');
 
     return new Response(JSON.stringify({

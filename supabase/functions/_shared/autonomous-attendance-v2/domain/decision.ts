@@ -1,8 +1,15 @@
 import { confirmed, FIELDS, type Field, type Interpretation, type V2State } from './state.ts';
 import { capitalState } from './location.ts';
+import { needsAdultParticipant } from './adult-participation.ts';
 
 export type Decision = { action: 'ask' | 'clarify' | 'answer' | 'handoff' | 'complete'; field: Field | null;
   reason: string; missing: Field[]; handoffCode: 'QUALIFICACAO_COMPLETA' | 'PRECISA_HUMANO' | 'RECUSOU_COTACAO' | null };
+
+export function handoffCodeForDecision(action: Decision['action'], reason: string): Decision['handoffCode'] {
+  if (action === 'complete') return 'QUALIFICACAO_COMPLETA';
+  if (action !== 'handoff') return null;
+  return reason === 'customer_declined_quotation' || reason === 'adult_participation_declined' ? 'RECUSOU_COTACAO' : 'PRECISA_HUMANO';
+}
 
 /**
  * A named hospital, maternity hospital, clinic or lab is already a concrete
@@ -27,10 +34,12 @@ export function requirements(state: V2State): Field[] {
     // A confirmed list with missing ages is still incomplete.
     required.push('beneficiaries');
   }
-  return [...new Set(required)].filter((field) => confirmed(state, field) === null
+  const missing = [...new Set(required)].filter((field) => confirmed(state, field) === null
     || (field === 'city' && state.facts.state?.status === 'conflict')
     || (field === 'beneficiaries' && (!lives?.length || lives.some((life) => life.age === null)
       || lives.length !== confirmed(state, 'beneficiaryCount'))));
+  if (needsAdultParticipant(state)) missing.push('adultParticipation');
+  return missing;
 }
 
 /** Useful commercial context is offered once and never becomes a completion prerequisite. */
@@ -47,7 +56,7 @@ export function decide(state: V2State, interpretation: Interpretation, options: 
   const missing = requirements(state);
   const make = (action: Decision['action'], reason: string, field: Field | null = null): Decision => ({
     action, field: action === 'ask' || action === 'clarify' ? field : null, reason, missing,
-    handoffCode: action === 'complete' ? 'QUALIFICACAO_COMPLETA' : action === 'handoff' ? 'PRECISA_HUMANO' : null,
+    handoffCode: handoffCodeForDecision(action, reason),
   });
   // A courteous "I'm already talking to someone" ends the bot's questioning,
   // but must not mark the lead as Perdido or invent a quotation refusal.
@@ -55,22 +64,32 @@ export function decide(state: V2State, interpretation: Interpretation, options: 
   // A resolved need ends the automated conversation, but is not proof of a lost sale.
   if (options.customerNeedResolved) return make('handoff', 'customer_need_resolved');
   if (interpretation.humanRequested) return make('handoff', 'customer_requested_human');
+  if (missing.includes('adultParticipation') && state.lastQuestion === 'adultParticipation'
+    && (state.asked.adultParticipation ?? 0) > 0 && confirmed(state, 'adultParticipation') === 'no') {
+    return make('handoff', 'adult_participation_declined');
+  }
   if (interpretation.quoteDeclined) {
     // Only unambiguous refusal evidence may mark a commercial loss. Ambiguity goes to a person.
     const explicit = interpretation.signals.some(({ quote }) => /\b(?:nao quero (?:a |uma )?cotacao|nao tenho interesse (?:na cotacao|em contratar)|desisti (?:da cotacao|de contratar))\b/.test(
       quote.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()));
     const optionalFieldRefusal = interpretation.observations.some((item) => ['declined', 'unknown'].includes(item.status)
       && ['hasCurrentPlan', 'goal', 'currentOperator', 'previousOperator', 'cancellationReason', 'companyNumber'].includes(item.field));
-    if (explicit || !optionalFieldRefusal) return { ...make('handoff', explicit ? 'customer_declined_quotation' : 'refusal_needs_review'), handoffCode: explicit ? 'RECUSOU_COTACAO' : 'PRECISA_HUMANO' };
+    if (explicit || (!optionalFieldRefusal && !missing.includes('adultParticipation'))) {
+      return make('handoff', explicit ? 'customer_declined_quotation' : 'refusal_needs_review');
+    }
   }
   if (interpretation.irritated) return make('handoff', 'conversation_friction');
   const lives = confirmed(state, 'beneficiaries');
   const declaredCount = confirmed(state, 'beneficiaryCount');
-  // For under-12s, an adult must be the policyholder and the child a dependent.
+  if (missing.includes('adultParticipation')) {
+    const attempts = state.asked.adultParticipation ?? 0;
+    if (options.previousQuestionOverlapped && state.lastQuestion === 'adultParticipation') return make('answer', 'acknowledge_overlapping_message');
+    if (attempts >= 2) return make('handoff', 'question_attempts_exhausted');
+    return make(attempts ? 'clarify' : 'ask', attempts ? 'previous_question_unresolved' : 'adult_required_to_continue', 'adultParticipation');
+  }
   // Individual plans for ages 13-17 are confirmed only in RJ. Do not extrapolate
   // to other states, to age 12, or to a group of minors on a single contract.
   if (lives?.length && lives.length === declaredCount && lives.every((life) => life.age !== null && life.age < 18)) {
-    if (lives.some((life) => life.age! < 12)) return make('handoff', 'child_requires_adult_holder');
     if (lives.some((life) => life.age === 12)) return make('handoff', 'age_twelve_needs_review');
     if (declaredCount !== 1) return make('handoff', 'multiple_minor_contract_needs_review');
     const residenceState = confirmed(state, 'state');
@@ -98,8 +117,10 @@ export function decide(state: V2State, interpretation: Interpretation, options: 
     // Semantics chooses priority inside backend-calculated needs, never adds arbitrary questions.
     const unasked = missing.filter((field) => (state.asked[field] ?? 0) === 0);
     const candidates = unasked.length ? unasked : missing;
-    const field = candidates.includes('neighborhood') ? 'neighborhood' : interpretation.suggestedField && candidates.includes(interpretation.suggestedField)
-      ? interpretation.suggestedField : candidates[0];
+    const adultQualification = confirmed(state, 'adultParticipation') === 'yes'
+      ? (['beneficiaries', 'city', 'neighborhood', 'companyPresence'] as const).find((field) => missing.includes(field)) : undefined;
+    const field = adultQualification ?? (candidates.includes('neighborhood') ? 'neighborhood'
+      : interpretation.suggestedField && candidates.includes(interpretation.suggestedField) ? interpretation.suggestedField : candidates[0]);
     if ((state.asked[field] ?? 0) >= 2) return make('handoff', 'question_attempts_exhausted', field);
     if ((state.asked[field] ?? 0) > 0) return make('clarify', 'previous_question_unresolved', field);
     return make('ask', 'required_information', field);
@@ -119,6 +140,9 @@ export function decide(state: V2State, interpretation: Interpretation, options: 
 export function assertDecision(state: V2State, decision: Decision): void {
   if (decision.handoffCode === 'QUALIFICACAO_COMPLETA'
     && (decision.action !== 'complete' || requirements(state).length)) throw new Error('Conclusão bloqueada por pendências reais.');
+  if (decision.reason === 'adult_participation_declined' && (decision.handoffCode !== 'RECUSOU_COTACAO'
+    || !needsAdultParticipant(state) || state.lastQuestion !== 'adultParticipation' || !(state.asked.adultParticipation ?? 0)
+    || confirmed(state, 'adultParticipation') !== 'no')) throw new Error('Encerramento sem recusa de participação confirmada.');
   if ((decision.action === 'ask' || decision.action === 'clarify') && (!decision.field
     || (decision.action === 'ask' && !requirements(state).includes(decision.field)
       && !(decision.reason === 'optional_information' && optionalQuestions(state).includes(decision.field))))) throw new Error('Pergunta sem pendência válida.');

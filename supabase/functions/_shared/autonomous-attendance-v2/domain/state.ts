@@ -9,6 +9,7 @@ export type Values = {
   goal: string;
   beneficiaryCount: number;
   beneficiaries: Beneficiary[];
+  adultParticipation: 'yes' | 'no';
   city: string;
   neighborhood: string;
   state: string;
@@ -56,7 +57,7 @@ export type V2State = {
   asked: Partial<Record<Field, number>>;
   historyPartial: boolean;
 };
-export const FIELDS: Field[] = ['intent', 'goal', 'beneficiaryCount', 'beneficiaries', 'city', 'neighborhood', 'state', 'companyPresence',
+export const FIELDS: Field[] = ['intent', 'goal', 'beneficiaryCount', 'beneficiaries', 'adultParticipation', 'city', 'neighborhood', 'state', 'companyPresence',
   'companyType', 'companyNumber', 'companyOpenedAt', 'hasCurrentPlan', 'currentOperator', 'cancelledPreviousPlan', 'previousOperator',
   'cancellationReason', 'currentModality', 'targetModality', 'preferences'];
 export const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -71,7 +72,7 @@ export function validValue(field: Field, value: unknown): boolean {
       && (life.age === null || (Number.isInteger(life.age) && Number(life.age) >= 0 && Number(life.age) <= 120)))
     && new Set(value.map((life) => life.id)).size === value.length;
   if (field === 'preferences') return Array.isArray(value) && value.length <= 20 && value.every(text);
-  if (field === 'companyPresence' || field === 'hasCurrentPlan' || field === 'cancelledPreviousPlan') return value === 'yes' || value === 'no';
+  if (field === 'adultParticipation' || field === 'companyPresence' || field === 'hasCurrentPlan' || field === 'cancelledPreviousPlan') return value === 'yes' || value === 'no';
   if (field === 'companyType') return value === 'mei' || value === 'cnpj';
   if (field === 'companyNumber') return text(value) && value.length <= 40;
   if (field === 'currentModality') return ['pf', 'company', 'collective'].includes(String(value));

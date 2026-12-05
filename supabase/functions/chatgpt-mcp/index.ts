@@ -29,6 +29,7 @@ import { executeMcpCampaignExtendedRead, MCP_CAMPAIGN_EXT_READ_NAMES, MCP_CAMPAI
 import { executeMcpFlowTemplateRead, MCP_FLOW_TEMPLATE_READ_NAMES, MCP_FLOW_TEMPLATE_TOOLS, MCP_FLOW_TEMPLATE_WRITE_NAMES } from './flow-template-actions.ts';
 import { mcpAdminAuthorizationError, mcpWriteAuthorizationError } from './authorization.ts';
 import { toMcpToolResult } from './tool-result.ts';
+import { executeMcpListLeads, MCP_LIST_LEADS_TOOL } from './list-leads.ts';
 import { getMcpConnectionAccess, getMcpDiscoverableTools, getMcpToolScopeError, MCP_CONNECTION_ACCESS_TOOL, MCP_FULL_ACCESS_SCOPES } from './oauth-tool-access.ts';
 import { executeMcpAgendaReadAction, MCP_AGENDA_TOOLS, MCP_AGENDA_WRITE_TOOL_NAMES } from './agenda-actions.ts';
 import { attachMcpOAuthSecuritySchemes, getMcpPrompt, MCP_PROMPTS, MCP_RESOURCES, readMcpResource, type McpToolDescriptor } from './mcp-discovery.ts';
@@ -790,6 +791,7 @@ const tools = [
   ...MCP_WHATSAPP_QUICK_REPLY_TOOLS,
   ...MCP_TRACKING_CONFIG_TOOLS,
   ...MCP_AGENDA_TOOLS,
+  MCP_LIST_LEADS_TOOL,
   MCP_CONNECTION_ACCESS_TOOL,
   MCP_WHATSAPP_MEDIA_READ_TOOL,
 ];
@@ -806,7 +808,7 @@ const ADMIN_READ_TOOLS = new Set([
   'kifer_get_reminder',
   'kifer_list_records', 'kifer_get_record', 'kifer_search', 'kifer_get_lead_360', 'kifer_get_whatsapp_transcript',
   'kifer_list_scheduled_whatsapp_messages', 'kifer_get_scheduled_whatsapp_message', 'kifer_list_scheduled_whatsapp_sequences', 'kifer_get_scheduled_whatsapp_sequence', 'kifer_get_commercial_followup_audit',
-  'kifer_list_leads_without_whatsapp_chat', 'kifer_list_reminders', 'kifer_get_next_follow_up',
+  'kifer_list_leads', 'kifer_list_leads_without_whatsapp_chat', 'kifer_list_reminders', 'kifer_get_next_follow_up',
   'kifer_list_automation_jobs', 'kifer_get_automation_job', 'kifer_get_automation_settings', 'kifer_get_operational_overview',
   'kifer_list_followup_flows', 'kifer_get_followup_flow', 'kifer_list_identity_conflicts', 'kifer_get_identity_conflict',
   'kifer_get_opportunity', 'kifer_get_opportunity_360',
@@ -894,6 +896,11 @@ async function callTool(supabase: SupabaseClient, name: string, rawArguments: un
   if (ADMIN_READ_TOOLS.has(name)) {
     const authorizationError = mcpAdminAuthorizationError(actorId);
     if (authorizationError) return toToolResult(authorizationError);
+  }
+  if (name === 'kifer_list_leads') {
+    const result = await executeMcpListLeads(supabase, rawArguments);
+    await writeAuditLog({ supabase, toolName: name, actor, resourceName: 'leads', requestSummary: { argument_keys: Object.keys(args).sort() } });
+    return toToolResult(result);
   }
   const campaignRead = await executeMcpWhatsAppCampaignReadAction({ supabase, toolName: name, arguments: args, actorId: actorId ?? '' });
   if (campaignRead) {

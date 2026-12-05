@@ -23,6 +23,15 @@ export async function correctMetaFunnel(attributionId: string, kind: MetaFunnelE
   if (error || data?.changed !== true) throw new Error(await getSupabaseErrorMessage(error, 'Não foi possível corrigir o marco comercial.'));
 }
 
+export async function withdrawMetaCapiConsent(attributionId: string): Promise<void> {
+  const { data, error } = await databaseClient.functions.invoke<{ changed: boolean }>('meta-ads-admin', {
+    body: { action: 'withdrawCapiConsent', attributionId },
+  });
+  if (error || data?.changed !== true) {
+    throw new Error(await getSupabaseErrorMessage(error, 'Não foi possível registrar a revogação do consentimento.'));
+  }
+}
+
 export async function loadMetaAds(search = ''): Promise<MetaSnapshot> {
   const { data, error } = await databaseClient.functions.invoke<MetaSnapshot>('meta-ads-admin', { body: { action: 'snapshot',search } });
   if (error || !data) throw new Error('Não foi possível consultar a integração. Verifique seu acesso de administrador e a configuração do servidor.');

@@ -7,6 +7,7 @@ const migration = (name: string) => readFileSync('supabase/migrations/' + name, 
 const baseline = migration('20261103122551_whatsapp_provider_dispatch.sql');
 const additions = migration('20261128160000_add_uazapi_transport.sql');
 const aliases = migration('20261128161000_reconcile_whatsapp_message_aliases.sql');
+const whapiAliases = migration('20261204205620_reconcile_whapi_message_identifiers.sql');
 const queueIndependentSwitch = migration('20261129015533_allow_whatsapp_provider_switch_with_crm_queues.sql');
 const operator = '11111111-1111-1111-1111-111111111111';
 const channel = '22222222-2222-2222-2222-222222222222';
@@ -96,19 +97,19 @@ test('reconcilia ID nativo somente na mesma conversa canônica e preserva mensag
       'create role anon; create role authenticated; create role service_role;',
       'create table comm_whatsapp_channels (id uuid primary key);',
       "insert into comm_whatsapp_channels values ('" + channel + "');",
-      'create table comm_whatsapp_messages (id uuid primary key default gen_random_uuid(), channel_id uuid, chat_id uuid, direction text, external_message_id text, media_id text, unique (channel_id, external_message_id));',
+      'create table comm_whatsapp_messages (id uuid primary key default gen_random_uuid(), channel_id uuid, chat_id uuid, direction text, external_message_id text, media_id text, message_at timestamptz, unique (channel_id, external_message_id));',
       'create table comm_whatsapp_pending_message_statuses (channel_id uuid, external_message_id text, delivery_status text, status_updated_at timestamptz, error_message text);',
       'create function comm_whatsapp_resolve_canonical_chat_uuid(uuid, text) returns uuid language sql as $$ select $2::uuid $$;',
       'create function comm_whatsapp_update_message_status(uuid,text,text,timestamptz,text) returns boolean language sql as $$ select true $$;',
       persistDeclaration + [
         'language sql as $$',
-        'insert into public.comm_whatsapp_messages(channel_id, chat_id, direction, external_message_id, media_id)',
-        'values (p_channel_id, p_external_chat_id::uuid, p_direction, p_external_message_id, p_media_id)',
+        'insert into public.comm_whatsapp_messages(channel_id, chat_id, direction, external_message_id, media_id, message_at)',
+        'values (p_channel_id, p_external_chat_id::uuid, p_direction, p_external_message_id, p_media_id, p_last_message_at)',
         'on conflict (channel_id, external_message_id) do update set media_id = excluded.media_id',
         'returning chat_id, id, true, 0, true;',
         '$$;',
       ].join('\n'),
-      aliases,
+      aliases, whapiAliases,
     ].join('\n'));
 
     const firstChat = '33333333-3333-3333-3333-333333333333';
@@ -128,6 +129,22 @@ test('reconcilia ID nativo somente na mesma conversa canônica e preserva mensag
     ]);
     expect((await db.query("select public.whatsapp_transport_resolve_message_alias($1,'uazapi:new:shared-native-id') as id", [channel])).rows)
       .toEqual([{ id: 'zapi:old:shared-native-id' }]);
+
+    const nativeId = 'FBEFFF0123456789ABCD';
+    const whapiKey = '..__ASNFZ4mrzQ';
+    const firstWhapiId = whapiKey + '-oneRecipient';
+    const secondWhapiId = whapiKey + '-anotherRecipient';
+    await persist(firstChat, 'uazapi:new:' + nativeId);
+    await persist(firstChat, firstWhapiId);
+    await persist(firstChat, firstWhapiId);
+    await persist(anotherChat, secondWhapiId);
+    await persist(anotherChat, 'zapi:new:' + nativeId);
+    expect((await db.query('select alias_id, canonical_external_id from whatsapp_transport_message_aliases where alias_id = any($1::text[]) order by alias_id',
+      [[firstWhapiId, 'zapi:new:' + nativeId]])).rows).toEqual([
+      { alias_id: firstWhapiId, canonical_external_id: 'uazapi:new:' + nativeId },
+      { alias_id: 'zapi:new:' + nativeId, canonical_external_id: secondWhapiId },
+    ]);
+    expect((await db.query('select count(*)::integer as count from comm_whatsapp_messages')).rows).toEqual([{ count: 5 }]);
   } finally {
     await db.close();
   }

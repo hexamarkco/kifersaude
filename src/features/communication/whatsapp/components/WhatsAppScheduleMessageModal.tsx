@@ -29,6 +29,8 @@ import type {
   CommWhatsAppScheduledSequenceStep,
 } from '../domain/types';
 
+type ScheduleMode = 'single' | 'sequence';
+
 type WhatsAppScheduleMessageModalProps = {
   isOpen: boolean;
   onClose: () => void;
@@ -39,13 +41,14 @@ type WhatsAppScheduleMessageModalProps = {
   leadId?: string | null;
   contractId?: string | null;
   initialText?: string;
+  initialMode?: ScheduleMode;
   initialMediaUrl?: string | null;
   initialMediaMimeType?: string | null;
   initialMediaFileName?: string | null;
   initialMessageType?: CommWhatsAppScheduledMessageType;
   scheduledMessage?: CommWhatsAppScheduledMessage;
   scheduledSequence?: CommWhatsAppScheduledSequence;
-  onScheduled?: () => void;
+  onScheduled?: (mode: ScheduleMode) => void;
 };
 
 type RecurrenceOption = {
@@ -184,6 +187,7 @@ export default function WhatsAppScheduleMessageModal({
   leadId,
   contractId,
   initialText,
+  initialMode = 'single',
   initialMediaUrl,
   initialMediaMimeType,
   initialMediaFileName,
@@ -193,7 +197,7 @@ export default function WhatsAppScheduleMessageModal({
   onScheduled,
 }: WhatsAppScheduleMessageModalProps) {
   const { leadStatuses } = useConfig();
-  const [mode, setMode] = useState<'single' | 'sequence'>(scheduledSequence ? 'sequence' : 'single');
+  const [mode, setMode] = useState<ScheduleMode>(scheduledSequence ? 'sequence' : initialMode);
   const initialAttachment: ScheduledAttachment | null = (scheduledMessage?.media_url ?? initialMediaUrl)
     ? {
       url: scheduledMessage?.media_url ?? initialMediaUrl ?? '',
@@ -223,7 +227,7 @@ export default function WhatsAppScheduleMessageModal({
   );
   const [label, setLabel] = useState(scheduledMessage?.label ?? scheduledSequence?.label ?? '');
   const [cancelOnInboundMessage, setCancelOnInboundMessage] = useState(
-    scheduledMessage?.cancel_on_inbound_message ?? scheduledSequence?.cancel_on_inbound_message ?? false,
+    scheduledMessage?.cancel_on_inbound_message ?? scheduledSequence?.cancel_on_inbound_message ?? (initialMode === 'sequence'),
   );
   const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(() => Boolean(
     scheduledMessage && (
@@ -392,7 +396,7 @@ export default function WhatsAppScheduleMessageModal({
           await commWhatsAppService.scheduleSequence(sequenceInput);
           toast.success('Sequência de mensagens agendada com sucesso!');
         }
-        onScheduled?.();
+        onScheduled?.(mode);
         onClose();
         return;
       }
@@ -433,7 +437,7 @@ export default function WhatsAppScheduleMessageModal({
         toast.success('Mensagem agendada com sucesso!');
       }
 
-      onScheduled?.();
+      onScheduled?.(mode);
       onClose();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro ao agendar mensagem';
@@ -560,12 +564,14 @@ export default function WhatsAppScheduleMessageModal({
       panelClassName="whatsapp-inbox-schedule-editor"
       isOpen={isOpen}
       onClose={handleClose}
-      title={scheduledSequence ? 'Editar sequência agendada' : scheduledMessage ? 'Editar mensagem agendada' : 'Agendar mensagem'}
+      title={scheduledSequence ? 'Editar sequência agendada' : scheduledMessage ? 'Editar mensagem agendada' : mode === 'sequence' ? 'Agendar sequência' : 'Agendar mensagem'}
       description={scheduledSequence
         ? 'Atualize as etapas, ações ou a programação da sequência.'
         : scheduledMessage
           ? 'Atualize o conteúdo ou a programação do envio automático.'
-          : 'Configure quando a mensagem deve ser enviada automaticamente.'}
+          : mode === 'sequence'
+            ? 'Configure a primeira data de envio e as etapas seguintes.'
+            : 'Configure quando a mensagem deve ser enviada automaticamente.'}
       descriptionPlacement="visible"
       size="wide"
       footer={(
@@ -585,7 +591,7 @@ export default function WhatsAppScheduleMessageModal({
           >
             {submitting
               ? (scheduledMessage || scheduledSequence ? 'Salvando...' : 'Agendando...')
-              : (scheduledMessage || scheduledSequence ? 'Salvar alterações' : 'Agendar mensagem')}
+              : (scheduledMessage || scheduledSequence ? 'Salvar alterações' : mode === 'sequence' ? 'Agendar sequência' : 'Agendar mensagem')}
           </Button>
         </div>
       )}

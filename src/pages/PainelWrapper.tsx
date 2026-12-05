@@ -50,6 +50,9 @@ const workspaceRouteSkeletons: Record<string, ComponentType> = {
 };
 
 function WorkspaceRouteLoading({ pathname }: { pathname: string }) {
+  if (pathname.startsWith('/painel/inbox/agendamentos')) {
+    return <LoadingState label="Carregando agendamentos" placeholder={<RecordListSkeleton />} />;
+  }
   const route = pathname === '/chat' ? 'inbox' : pathname.split('/')[2];
   const Placeholder = workspaceRouteSkeletons[route];
   return <LoadingState label="Carregando seção do painel" placeholder={Placeholder && <Placeholder />} className={route === 'inbox' ? 'kds-workspace-inbox-loading' : undefined} />;
@@ -342,7 +345,7 @@ export default function PainelWrapper() {
         unreadInboxChats={unreadInboxChats}
         hasActiveNotification={hasActiveNotification}
         newLeadsCount={newLeadsCount}
-        useFullBleedContent={activeTab === 'whatsapp-inbox'}
+        useFullBleedContent={activeTab === 'whatsapp-inbox' && /^\/painel\/inbox\/?$/i.test(location.pathname)}
       >
         <Suspense fallback={<WorkspaceRouteLoading pathname={location.pathname} />}>
         <Outlet context={{

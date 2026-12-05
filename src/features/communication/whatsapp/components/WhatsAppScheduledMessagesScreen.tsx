@@ -1,6 +1,6 @@
-import { WhatsAppInboxDialog } from './WhatsAppInboxDialog';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CalendarClock, Clock, Pencil, Plus, Repeat, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, CalendarClock, MessageSquare, Pencil, Plus, Repeat, RotateCcw, Search, Trash2, X } from 'lucide-react';
 
 import {
   Alert,
@@ -12,8 +12,10 @@ import {
   FieldLabel,
   IconButton,
   Input,
-  KpiCard,
   LoadingState, RecordListSkeleton,
+  PageContainer,
+  PageHeader,
+  SegmentedControl,
   TableCell,
   TableRow,
   TabPanel,
@@ -22,6 +24,7 @@ import {
   type BadgeTone,
   type TabItem,
 } from '../../../../design-system';
+import { getPanelButtonClass } from '../../../../design-system/tokens';
 import { toast } from '../../../../lib/toast';
 import { formatDateTimeFullBR } from '../../../../lib/dateUtils';
 import { commWhatsAppService, formatCommWhatsAppPhoneLabel } from '../data';
@@ -30,21 +33,22 @@ import type {
   CommWhatsAppScheduledMessageStatus,
   CommWhatsAppScheduledSequence,
   CommWhatsAppScheduledSequenceStatus,
+  CommWhatsAppChat,
 } from '../domain/types';
 import { buildSavedContactNameMap, getSavedContactNameForPhone } from '../domain/contactLookup';
 import { getScheduledContactDisplayName } from '../domain/scheduledContactPresentation';
 import { KeyedActionLock } from './keyedActionLock';
 import WhatsAppScheduleMessageModal from './WhatsAppScheduleMessageModal';
 import ScheduledItemsSection from './ScheduledItemsSection';
+import { getInboxConversationPath, getInboxSchedulesPath } from '../scheduledMessagesNavigation';
 
-type WhatsAppScheduledMessagesPanelProps = {
-  channelId?: string;
+type WhatsAppScheduledMessagesScreenProps = {
   chatId?: string;
-  phoneDigits?: string;
-  currentContactName?: string | null;
-  isOpen: boolean;
-  onClose: () => void;
-  onScheduleNew?: () => void;
+  originChatId?: string;
+  conversation?: { chat: CommWhatsAppChat; name: string };
+  retryConversation?: () => void;
+  initialText?: string;
+  onCreated?: () => void;
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -75,6 +79,12 @@ const RECURRENCE_LABELS: Record<string, string> = {
 const SCHEDULED_MESSAGES_PAGE_SIZE = 100;
 
 type ScheduledMessagesView = 'upcoming' | 'attention' | 'history' | 'all';
+type ScheduledItemType = 'messages' | 'sequences';
+
+const SCHEDULED_ITEM_TABS: TabItem<ScheduledItemType>[] = [
+  { id: 'messages', label: 'Mensagens', icon: MessageSquare },
+  { id: 'sequences', label: 'Sequências', icon: Repeat },
+];
 
 type ScheduledViewCounts = Record<ScheduledMessagesView, number>;
 
@@ -149,22 +159,23 @@ function getScheduleTimingLabel(value: string): string {
   return `Há ${Math.abs(differenceInDays)} dias, às ${time}`;
 }
 
-export default function WhatsAppScheduledMessagesPanel({
-  channelId,
+export default function WhatsAppScheduledMessagesScreen({
   chatId,
-  phoneDigits,
-  currentContactName,
-  isOpen,
-  onClose,
-  onScheduleNew,
-}: WhatsAppScheduledMessagesPanelProps) {
+  originChatId,
+  conversation,
+  retryConversation,
+  initialText,
+  onCreated,
+}: WhatsAppScheduledMessagesScreenProps) {
   const [messages, setMessages] = useState<CommWhatsAppScheduledMessage[]>([]);
   const [sequences, setSequences] = useState<CommWhatsAppScheduledSequence[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState<'all' | 'partial' | false>(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<'all' | ScheduledItemType | false>(false);
   const [activeActionIds, setActiveActionIds] = useState<Set<string>>(() => new Set());
   const [editingMessage, setEditingMessage] = useState<CommWhatsAppScheduledMessage | null>(null);
   const [editingSequence, setEditingSequence] = useState<CommWhatsAppScheduledSequence | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [activeType, setActiveType] = useState<ScheduledItemType>('messages');
   const [activeView, setActiveView] = useState<ScheduledMessagesView>('upcoming');
   const [searchQuery, setSearchQuery] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -175,20 +186,13 @@ export default function WhatsAppScheduledMessagesPanel({
   const contactLookupRequestIdRef = useRef(0);
   const scheduledActionLockRef = useRef(new KeyedActionLock());
 
-  const isFiltered = Boolean(chatId || phoneDigits);
-
-  const scheduleFilters = useMemo(() => ({
-    ...(channelId ? { channelId } : {}),
-    ...(chatId ? { chatId } : {}),
-    ...(phoneDigits && !chatId ? { phoneDigits } : {}),
-  }), [channelId, chatId, phoneDigits]);
+  const scheduleFilters = useMemo(() => ({ chatId }), [chatId]);
 
   const [messageViewCounts, setMessageViewCounts] = useState<ScheduledViewCounts>(EMPTY_VIEW_COUNTS);
   const [sequenceViewCounts, setSequenceViewCounts] = useState<ScheduledViewCounts>(EMPTY_VIEW_COUNTS);
   const [countsLoadError, setCountsLoadError] = useState(false);
 
   const loadMessages = useCallback(async () => {
-    if (!isOpen) return;
     const requestId = ++loadRequestIdRef.current;
     setLoading(true);
     setLoadError(false);
@@ -269,14 +273,7 @@ export default function WhatsAppScheduledMessagesPanel({
       const sequencesLoaded = sequencesResult.status === 'fulfilled';
 
       if (messagesLoaded) {
-        const allMessages = messagesResult.value;
-        setMessages(
-          chatId
-            ? allMessages
-            : phoneDigits
-            ? allMessages.filter((m) => m.phone_digits === phoneDigits)
-            : allMessages,
-        );
+        setMessages(messagesResult.value);
       }
 
       if (sequencesLoaded) {
@@ -284,25 +281,25 @@ export default function WhatsAppScheduledMessagesPanel({
       }
 
       if (!messagesLoaded && !sequencesLoaded) {
-        console.error('[ScheduledMessagesPanel] error loading messages and sequences', {
+        console.error('[ScheduledMessages] error loading messages and sequences', {
           messages: messagesResult.reason,
           sequences: sequencesResult.reason,
         });
         setLoadError('all');
       } else if (!messagesLoaded || !sequencesLoaded) {
-        console.warn('[ScheduledMessagesPanel] partial load', {
+        console.warn('[ScheduledMessages] partial load', {
           messagesLoaded,
           sequencesLoaded,
           messages: messagesLoaded ? undefined : messagesResult.reason,
           sequences: sequencesLoaded ? undefined : sequencesResult.reason,
         });
-        setLoadError('partial');
+        setLoadError(messagesLoaded ? 'sequences' : 'messages');
       } else {
         setLoadError(false);
       }
     } catch (error) {
       if (requestId === loadRequestIdRef.current) {
-        console.error('[ScheduledMessagesPanel] error loading', error);
+        console.error('[ScheduledMessages] error loading', error);
         setLoadError('all');
       }
     } finally {
@@ -310,10 +307,9 @@ export default function WhatsAppScheduledMessagesPanel({
         setLoading(false);
       }
     }
-  }, [activeView, chatId, isOpen, phoneDigits, scheduleFilters]);
+  }, [activeView, scheduleFilters]);
 
   const loadViewCounts = useCallback(async () => {
-    if (!isOpen) return;
     const requestId = ++countsRequestIdRef.current;
     setMessageViewCounts(EMPTY_VIEW_COUNTS);
     setSequenceViewCounts(EMPTY_VIEW_COUNTS);
@@ -349,15 +345,15 @@ export default function WhatsAppScheduledMessagesPanel({
 
       setCountsLoadError(hasCountError);
       if (hasCountError) {
-        console.warn('[ScheduledMessagesPanel] algumas contagens não puderam ser atualizadas', results);
+        console.warn('[ScheduledMessages] algumas contagens não puderam ser atualizadas', results);
       }
     } catch (error) {
       if (requestId === countsRequestIdRef.current) {
-        console.warn('[ScheduledMessagesPanel] error counting scheduled items', error);
+        console.warn('[ScheduledMessages] error counting scheduled items', error);
         setCountsLoadError(true);
       }
     }
-  }, [isOpen, scheduleFilters]);
+  }, [scheduleFilters]);
 
   useEffect(() => {
     void loadMessages();
@@ -396,10 +392,8 @@ export default function WhatsAppScheduledMessagesPanel({
     return Array.from(phoneNumbers);
   }, [messages, sequences]);
 
-  const scheduledPhoneLookupSignature = scheduledPhoneNumbers.join('|');
-
   useEffect(() => {
-    if (!isOpen || scheduledPhoneNumbers.length === 0) {
+    if (scheduledPhoneNumbers.length === 0) {
       return;
     }
 
@@ -421,14 +415,16 @@ export default function WhatsAppScheduledMessagesPanel({
       })
       .catch((error) => {
         if (!cancelled && requestId === contactLookupRequestIdRef.current) {
-          console.warn('[ScheduledMessagesPanel] não foi possível atualizar nomes dos contatos', error);
+          console.warn('[ScheduledMessages] não foi possível atualizar nomes dos contatos', error);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isOpen, scheduledPhoneLookupSignature, scheduledPhoneNumbers]);
+  }, [scheduledPhoneNumbers]);
+
+  const currentContactName = chatId ? conversation?.name : undefined;
 
   const resolveScheduledContactName = useCallback((scheduled: {
     chat?: { phone_number?: string | null; phone_digits?: string | null } | null;
@@ -455,7 +451,7 @@ export default function WhatsAppScheduledMessagesPanel({
     void loadViewCounts();
   }, [loadMessages, loadViewCounts]);
 
-  const viewCounts = messageViewCounts;
+  const viewCounts = activeType === 'messages' ? messageViewCounts : sequenceViewCounts;
 
   const beginScheduledAction = useCallback((id: string) => {
     if (!scheduledActionLockRef.current.tryAcquire(id)) {
@@ -552,11 +548,11 @@ export default function WhatsAppScheduledMessagesPanel({
   }, [beginScheduledAction, endScheduledAction, refreshScheduledData]);
 
   const viewTabs: TabItem<ScheduledMessagesView>[] = useMemo(() => [
-    { id: 'upcoming', label: 'Próximas', badge: viewCounts.upcoming + sequenceViewCounts.upcoming },
-    { id: 'attention', label: 'Atenção', badge: viewCounts.attention + sequenceViewCounts.attention },
-    { id: 'history', label: 'Histórico', badge: viewCounts.history + sequenceViewCounts.history },
-    { id: 'all', label: 'Todas', badge: viewCounts.all + sequenceViewCounts.all },
-  ], [sequenceViewCounts, viewCounts]);
+    { id: 'upcoming', label: 'Próximas', badge: countsLoadError ? undefined : viewCounts.upcoming },
+    { id: 'attention', label: 'Atenção', badge: countsLoadError ? undefined : viewCounts.attention },
+    { id: 'history', label: 'Histórico', badge: countsLoadError ? undefined : viewCounts.history },
+    { id: 'all', label: 'Todas', badge: countsLoadError ? undefined : viewCounts.all },
+  ], [countsLoadError, viewCounts]);
 
   const visibleMessages = useMemo(() => {
     const normalizedQuery = normalizeSearchTerm(searchQuery.trim());
@@ -618,219 +614,229 @@ export default function WhatsAppScheduledMessagesPanel({
   }, [activeView, endDate, getContactDisplayName, searchQuery, sequences, startDate]);
 
   const hasListFilters = Boolean(searchQuery || startDate || endDate);
-  const headerSummary = loading
-    ? 'Carregando agendamentos...'
-    : loadError === 'all'
-      ? 'Dados indisponíveis — tente novamente'
-      : loadError === 'partial'
-        ? `Dados parciais: ${messages.length} mensagem(ns) e ${sequences.length} sequência(s)`
-        : `${messages.length} mensagem(ns) e ${sequences.length} sequência(s)`;
+  const isSequenceView = activeType === 'sequences';
+  const currentListFailed = loadError === 'all' || loadError === activeType;
+  const activeTitle = isSequenceView ? 'Sequências' : 'Mensagens';
+  const rowCount = isSequenceView ? visibleSequences.length : visibleMessages.length;
+  const listKey = JSON.stringify([activeView, searchQuery, startDate, endDate]);
+  const returnPath = getInboxConversationPath(originChatId ?? chatId);
 
-  if (!isOpen) return null;
+  function handleCreated(mode: 'single' | 'sequence') {
+    setCreating(false);
+    setActiveType(mode === 'sequence' ? 'sequences' : 'messages');
+    setActiveView('upcoming');
+    setSearchQuery('');
+    setStartDate('');
+    setEndDate('');
+    onCreated?.();
+    if (activeView === 'upcoming') void refreshScheduledData();
+    else void loadViewCounts();
+  }
 
   return (
-    <>
-      <WhatsAppInboxDialog
-        isOpen={isOpen}
-        onClose={onClose}
-        size="xl"
-        icon={CalendarClock}
-        title={isFiltered ? 'Agendamentos do Contato' : 'Mensagens Agendadas'}
-        context={isFiltered ? currentContactName : 'Programação de envios'}
-        description={headerSummary}
-        panelClassName={`whatsapp-inbox-scheduled-panel ${isFiltered ? 'is-contact' : ''}`}
-        bodyClassName="whatsapp-inbox-scheduled-body"
-      >
-        {onScheduleNew && !loading && loadError !== 'all' ? <div className="whatsapp-inbox-scheduled-create">
-          <Text>Revise as mensagens programadas para este contato.</Text>
-          <Button onClick={onScheduleNew} size="sm"><Plus className="kds-control-icon" />Agendar mensagem</Button>
-        </div> : null}
-          {loading ? (
-            <LoadingState label="Carregando agendamentos" placeholder={<RecordListSkeleton />} />
-          ) : loadError === 'all' ? (
-            <div className="flex flex-1 items-center">
+    <PageContainer size="wide" spacing="sm" className="whatsapp-scheduled-page">
+      <PageHeader
+        title="Agendamentos do WhatsApp"
+        description={chatId
+          ? (currentContactName ? `Conversa com ${currentContactName}` : 'Agendamentos desta conversa')
+          : 'Acompanhe mensagens com horário marcado e sequências de follow-up.'}
+        descriptionPlacement="visible"
+        breadcrumbs={(
+          <Link to={returnPath} className={getPanelButtonClass({ variant: 'ghost', size: 'sm' })}>
+            <ArrowLeft className="kds-control-icon" aria-hidden="true" /> Voltar ao Inbox
+          </Link>
+        )}
+        actions={(
+          <>
+            {chatId && (
+              <Link to={getInboxSchedulesPath(originChatId ?? chatId)} aria-label="Ver todos os agendamentos" className={getPanelButtonClass({ variant: 'secondary', size: 'md' })}>
+                Ver todos
+              </Link>
+            )}
+            {conversation ? (
+              <Button onClick={() => setCreating(true)}>
+                <Plus className="kds-control-icon" aria-hidden="true" />
+                {isSequenceView ? 'Nova sequência' : 'Agendar mensagem'}
+              </Button>
+            ) : !originChatId && !chatId ? (
+              <Link to={returnPath} className={getPanelButtonClass({ variant: 'secondary', size: 'md' })}>
+                Escolher conversa para agendar
+              </Link>
+            ) : null}
+          </>
+        )}
+      />
+
+      {retryConversation && (
+        <Alert
+          tone="warning"
+          title="Não foi possível carregar os dados da conversa para criar um agendamento."
+          action={<Button variant="secondary" size="sm" onClick={retryConversation}>Tentar novamente</Button>}
+        >
+          Você ainda pode consultar os envios já programados.
+        </Alert>
+      )}
+
+      <div className="whatsapp-scheduled-workspace">
+        <Tabs
+          items={SCHEDULED_ITEM_TABS}
+          value={activeType}
+          onChange={setActiveType}
+          ariaLabel="Tipo de agendamento"
+          panelId="inbox-scheduled-items"
+          className="whatsapp-scheduled-type-tabs"
+        />
+
+        <TabPanel id="inbox-scheduled-items" value={activeType} className="whatsapp-scheduled-view">
+          <div className="whatsapp-scheduled-toolbar">
+            <SegmentedControl
+              items={viewTabs}
+              value={activeView}
+              onChange={setActiveView}
+              size="sm"
+              ariaLabel="Situação do agendamento"
+              listClassName="whatsapp-scheduled-status-filters"
+            />
+
+            <div className="whatsapp-inbox-scheduled-filters">
+              <div className="space-y-1">
+                <FieldLabel htmlFor="scheduled-messages-search">Buscar</FieldLabel>
+                <Input
+                  id="scheduled-messages-search"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  leftIcon={Search}
+                  placeholder={isSequenceView ? 'Contato ou nome da sequência' : 'Contato, mensagem ou etiqueta'}
+                />
+              </div>
+              <div className="space-y-1">
+                <FieldLabel htmlFor="scheduled-messages-start-date">De</FieldLabel>
+                <DateTimePicker
+                  id="scheduled-messages-start-date"
+                  type="date"
+                  value={startDate}
+                  onChange={(event) => setStartDate(event.target.value)}
+                  max={endDate || undefined}
+                  placeholder="Selecionar"
+                />
+              </div>
+              <div className="space-y-1">
+                <FieldLabel htmlFor="scheduled-messages-end-date">Até</FieldLabel>
+                <DateTimePicker
+                  id="scheduled-messages-end-date"
+                  type="date"
+                  value={endDate}
+                  onChange={(event) => setEndDate(event.target.value)}
+                  min={startDate || undefined}
+                  placeholder="Selecionar"
+                />
+              </div>
+              {hasListFilters && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStartDate('');
+                    setEndDate('');
+                  }}
+                >
+                  Limpar filtros
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="whatsapp-scheduled-results" aria-busy={loading}>
+            {countsLoadError && !currentListFailed && (
+              <Alert
+                tone="warning"
+                action={<Button variant="secondary" size="sm" onClick={() => void loadViewCounts()}>Atualizar totais</Button>}
+              >
+                Os totais por situação estão indisponíveis.
+              </Alert>
+            )}
+            {loading ? (
+              <LoadingState label="Carregando agendamentos" placeholder={<RecordListSkeleton />} />
+            ) : currentListFailed ? (
               <Alert
                 tone="danger"
-                title="Não foi possível carregar os agendamentos."
-                action={
+                title={isSequenceView ? 'Não foi possível carregar as sequências.' : 'Não foi possível carregar as mensagens.'}
+                action={(
                   <Button variant="secondary" size="sm" onClick={() => void refreshScheduledData()}>
-                    <RotateCcw className="kds-control-icon" />
-                    <span>Tentar novamente</span>
+                    <RotateCcw className="kds-control-icon" aria-hidden="true" /> Tentar novamente
                   </Button>
-                }
+                )}
               >
-                Verifique sua conexão ou sessão. Nenhum agendamento foi apagado.
+                Confira sua conexão e tente carregar a lista novamente.
               </Alert>
-            </div>
-          ) : (
-            <>
-              {loadError === 'partial' ? (
-                <Alert
-                  tone="warning"
-                  title="Alguns agendamentos não puderam ser carregados."
-                  action={
-                    <Button variant="secondary" size="sm" onClick={() => void refreshScheduledData()}>
-                      <RotateCcw className="kds-control-icon" />
-                      <span>Tentar novamente</span>
-                    </Button>
-                  }
-                >
-                  Uma parte da consulta falhou. Tente novamente para atualizar todos os agendamentos.
-                </Alert>
-              ) : null}
-
-              {countsLoadError ? (
-                <Alert tone="warning" title="Os totais das abas estão incompletos.">
-                  Os agendamentos continuam disponíveis. Tente atualizar novamente para recalcular todos os totais.
-                </Alert>
-              ) : null}
-
-              {!isFiltered && <section className="whatsapp-inbox-schedule-metrics" aria-label="Indicadores de agendamento">
-                <KpiCard title="Mensagens previstas" value={countsLoadError ? '—' : String(viewCounts.upcoming)} icon={<CalendarClock />} />
-                <KpiCard title="Sequências próximas" value={countsLoadError ? '—' : String(sequenceViewCounts.upcoming)} icon={<Repeat />} data-tone="purple" />
-                <KpiCard title="Para revisar" value={countsLoadError ? '—' : String(viewCounts.attention + sequenceViewCounts.attention)} icon={<Clock />} data-tone="warning" />
-              </section>}
-
-              <Tabs
-                items={viewTabs}
-                value={activeView}
-                onChange={setActiveView}
-                variant="underline"
-                ariaLabel="Filtrar mensagens agendadas por situação"
-                panelId="inbox-scheduled-messages"
-                className="whatsapp-inbox-scheduled-tabs" listClassName="overflow-x-auto"
+            ) : rowCount === 0 ? (
+              <EmptyState
+                icon={isSequenceView ? <Repeat aria-hidden="true" /> : <CalendarClock aria-hidden="true" />}
+                title={hasListFilters
+                  ? 'Nenhum resultado para estes filtros'
+                  : isSequenceView ? 'Nenhuma sequência nesta situação' : 'Nenhuma mensagem nesta situação'}
+                description={hasListFilters
+                  ? 'Ajuste a busca ou o período para encontrar outros agendamentos.'
+                  : 'Escolha outra situação para consultar os demais agendamentos.'}
               />
-
-              <TabPanel id="inbox-scheduled-messages" value={activeView} className="kds-view-panel">
-              {messages.length === 0 && sequences.length === 0 ? (
-                <EmptyState
-                  className="flex-1"
-                  icon={<CalendarClock aria-hidden="true" className="h-8 w-8" />}
-                  title="Nenhum agendamento nesta aba"
-                  description="Consulte outra aba para ver agendamentos em outras situações, incluindo o histórico."
-                  action={onScheduleNew ? (
-                    <Button onClick={onScheduleNew} size="sm">
-                      <Plus className="kds-control-icon" />
-                      Agendar nova mensagem
-                    </Button>
-                  ) : undefined}
-                />
-              ) : (
-                <>
-              <div className="whatsapp-inbox-scheduled-filters">
-                <div className="space-y-1">
-                  <FieldLabel htmlFor="scheduled-messages-search" className="text-xs font-medium text-[var(--text-muted)]">
-                    Buscar
-                  </FieldLabel>
-                  <Input
-                    id="scheduled-messages-search"
-                    type="search"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    leftIcon={Search}
-                    placeholder="Mensagem, contato ou etiqueta..."
-                  />
-                </div>
-                <div className="space-y-1">
-                  <FieldLabel htmlFor="scheduled-messages-start-date" className="text-xs font-medium text-[var(--text-muted)]">
-                    A partir de
-                  </FieldLabel>
-                  <DateTimePicker
-                    id="scheduled-messages-start-date"
-                    type="date"
-                    value={startDate}
-                    onChange={(event) => setStartDate(event.target.value)}
-                    max={endDate || undefined}
-                    placeholder="Qualquer data"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <FieldLabel htmlFor="scheduled-messages-end-date" className="text-xs font-medium text-[var(--text-muted)]">
-                    Até
-                  </FieldLabel>
-                  <DateTimePicker
-                    id="scheduled-messages-end-date"
-                    type="date"
-                    value={endDate}
-                    onChange={(event) => setEndDate(event.target.value)}
-                    min={startDate || undefined}
-                    placeholder="Qualquer data"
-                  />
-                </div>
-                {hasListFilters ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="self-end"
-                    onClick={() => {
-                      setSearchQuery('');
-                      setStartDate('');
-                      setEndDate('');
-                    }}
-                  >
-                    Limpar
-                  </Button>
-                ) : null}
-              </div>
-
-              <div className="flex items-center justify-between gap-3 text-xs text-[var(--text-muted)]">
-                <span>{visibleMessages.length} mensagem(ns) e {visibleSequences.length} sequência(s) nesta visão</span>
-                {hasListFilters ? <span>Filtro aplicado</span> : null}
-              </div>
-
+            ) : isSequenceView ? (
               <ScheduledItemsSection
-                  key={`sequences:${activeView}:${searchQuery}:${startDate}:${endDate}`}
-                  title="Sequências"
-                  icon={Repeat}
-                  items={visibleSequences}
-                  renderItem={(sequence) => (
-                    <ScheduledSequenceItem
-                      key={sequence.id}
-                      sequence={sequence}
-                      currentContactName={resolveScheduledContactName(sequence)}
-                      cancelling={activeActionIds.has(sequence.id)}
-                      onEdit={() => setEditingSequence(sequence)}
-                      onCancel={() => void handleCancelSequence(sequence.id)}
-                      onRetry={() => void handleRetrySequence(sequence.id)}
-                    />
-                  )}
+                key={`${activeType}:${listKey}`}
+                title={activeTitle}
+                contentLabel="Sequência"
+                dateLabel="Início programado"
+                items={visibleSequences}
+                renderItem={(sequence) => (
+                  <ScheduledSequenceItem
+                    key={sequence.id}
+                    sequence={sequence}
+                    currentContactName={resolveScheduledContactName(sequence)}
+                    cancelling={activeActionIds.has(sequence.id)}
+                    onEdit={() => setEditingSequence(sequence)}
+                    onCancel={() => void handleCancelSequence(sequence.id)}
+                    onRetry={() => void handleRetrySequence(sequence.id)}
+                  />
+                )}
               />
-
-              {visibleMessages.length === 0 && visibleSequences.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[var(--border-subtle)] px-4 py-10 text-center">
-                  <Text className="text-sm font-medium text-[var(--text-secondary)]">
-                    Nenhuma mensagem nesta visão
-                  </Text>
-                  <Text className="mt-1 text-xs text-[var(--text-muted)]">
-                    {hasListFilters
-                      ? 'Tente outro termo de busca ou consulte outra aba.'
-                      : 'Quando houver mensagens nesta situação, elas aparecerão aqui.'}
-                  </Text>
-                </div>
-              ) : null}
+            ) : (
               <ScheduledItemsSection
-                  key={`messages:${activeView}:${searchQuery}:${startDate}:${endDate}`}
-                  title="Mensagens"
-                  icon={CalendarClock}
-                  items={visibleMessages}
-                  renderItem={(message) => (
-                    <ScheduledMessageItem
-                      key={message.id}
-                      message={message}
-                      currentContactName={resolveScheduledContactName(message)}
-                      cancelling={activeActionIds.has(message.id)}
-                      onEdit={() => setEditingMessage(message)}
-                      onCancel={() => void handleCancel(message.id)}
-                      onDelete={() => void handleDelete(message.id)}
-                    />
-                  )}
+                key={`${activeType}:${listKey}`}
+                title={activeTitle}
+                contentLabel="Mensagem"
+                dateLabel={activeView === 'upcoming' ? 'Próximo envio' : 'Data programada'}
+                items={visibleMessages}
+                renderItem={(message) => (
+                  <ScheduledMessageItem
+                    key={message.id}
+                    message={message}
+                    currentContactName={resolveScheduledContactName(message)}
+                    cancelling={activeActionIds.has(message.id)}
+                    onEdit={() => setEditingMessage(message)}
+                    onCancel={() => void handleCancel(message.id)}
+                    onDelete={() => void handleDelete(message.id)}
+                  />
+                )}
               />
-                </>
-              )}
-              </TabPanel>
-            </>
-          )}
-      </WhatsAppInboxDialog>
+            )}
+          </div>
+        </TabPanel>
+      </div>
+
+      {creating && conversation && (
+        <WhatsAppScheduleMessageModal
+          isOpen
+          onClose={() => setCreating(false)}
+          channelId={conversation.chat.channel_id}
+          chatId={conversation.chat.id}
+          phoneDigits={conversation.chat.phone_digits}
+          contactDisplayName={conversation.name}
+          leadId={conversation.chat.lead_id}
+          initialText={initialText}
+          initialMode={isSequenceView ? 'sequence' : 'single'}
+          onScheduled={handleCreated}
+        />
+      )}
 
       {editingMessage ? (
         <WhatsAppScheduleMessageModal
@@ -869,7 +875,7 @@ export default function WhatsAppScheduledMessagesPanel({
           }}
         />
       ) : null}
-    </>
+    </PageContainer>
   );
 }
 
@@ -899,9 +905,9 @@ function ScheduledMessageItem({ message, currentContactName, cancelling, onEdit,
       actions={isActive && <ButtonGroup size="sm" aria-label="Ações da mensagem agendada">
         {message.status === 'scheduled' && <>
           <IconButton size="sm" onClick={onEdit} disabled={cancelling} aria-label="Editar mensagem agendada" title="Editar mensagem agendada"><Pencil className="kds-control-icon" /></IconButton>
-          <IconButton size="sm" loading={cancelling} onClick={onCancel} disabled={cancelling} aria-label="Cancelar agendamento"><X className="kds-control-icon" /></IconButton>
+          <IconButton size="sm" loading={cancelling} onClick={onCancel} disabled={cancelling} aria-label="Cancelar agendamento" title="Cancelar agendamento"><X className="kds-control-icon" /></IconButton>
         </>}
-        {message.status === 'failed' && <IconButton size="sm" loading={cancelling} onClick={onDelete} disabled={cancelling} aria-label="Excluir mensagem"><Trash2 className="kds-control-icon" /></IconButton>}
+        {message.status === 'failed' && <IconButton size="sm" loading={cancelling} onClick={onDelete} disabled={cancelling} aria-label="Excluir mensagem" title="Excluir mensagem"><Trash2 className="kds-control-icon" /></IconButton>}
       </ButtonGroup>}
     />
   );

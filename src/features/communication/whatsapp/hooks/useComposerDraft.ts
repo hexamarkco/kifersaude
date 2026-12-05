@@ -1,11 +1,15 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useContext, useMemo, useState } from 'react';
+
+import { InboxComposerDraftContext } from './inboxComposerDraftContext';
 
 export type ComposerSelection = { start: number; end: number };
 
 const EMPTY_COMPOSER_SELECTION: ComposerSelection = { start: 0, end: 0 };
 
 export const useComposerDraft = (selectedChatId: string | null) => {
-  const [composerDraftsByChatId, setComposerDraftsByChatId] = useState<Record<string, string>>({});
+  const sharedDrafts = useContext(InboxComposerDraftContext);
+  const localDrafts = useState<Record<string, string>>({});
+  const [composerDraftsByChatId, setComposerDraftsByChatId] = sharedDrafts ?? localDrafts;
   const [composerSelectionsByChatId, setComposerSelectionsByChatId] = useState<Record<string, ComposerSelection>>({});
   const [composerFocused, setComposerFocused] = useState(false);
 
@@ -46,7 +50,7 @@ export const useComposerDraft = (selectedChatId: string | null) => {
         [selectedChatId]: nextValue,
       };
     });
-  }, [selectedChatId]);
+  }, [selectedChatId, setComposerDraftsByChatId]);
 
   const setComposerSelection = useCallback((value: ComposerSelection | ((current: ComposerSelection) => ComposerSelection)) => {
     if (!selectedChatId) {
@@ -91,7 +95,7 @@ export const useComposerDraft = (selectedChatId: string | null) => {
         return next;
       });
     }
-  }, [selectedChatId]);
+  }, [selectedChatId, setComposerDraftsByChatId]);
 
   const getDraftForChat = useCallback((chatId: string) => composerDraftsByChatId[chatId] ?? '', [composerDraftsByChatId]);
 

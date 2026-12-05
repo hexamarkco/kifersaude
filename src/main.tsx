@@ -8,6 +8,7 @@ import ToastViewport from './components/ui/ToastViewport';
 import NoIndex from './components/seo/NoIndex';
 import { VercelSpeedInsights } from './app/VercelSpeedInsights';
 import { AppLoadingBoundary } from './design-system';
+import WhatsAppInboxWorkspace from './pages/routes/WhatsAppInboxWorkspace';
 import {
   AiSandboxChatWrapper,
   ApiDocsWrapper,
@@ -32,6 +33,7 @@ import {
   WhatsAppCampaignsWrapper,
   WhatsAppCampaignDetailWrapper,
   WhatsAppInboxWrapper,
+  WhatsAppScheduledMessagesRoute,
 } from './routes/lazyRouteComponents';
 import './index.css';
 
@@ -94,7 +96,10 @@ createRoot(document.getElementById('root')!).render(
               <Route path="contratos" element={<ContractsManagerWrapper />} />
               <Route path="comissoes" element={<FinanceiroComissoesTab />} />
               <Route path="agenda" element={<FinanceiroAgendaTab />} />
-              <Route path="inbox" element={<WhatsAppInboxWrapper />} />
+              <Route path="inbox" element={<WhatsAppInboxWorkspace />}>
+                <Route index element={<WhatsAppInboxWrapper />} />
+                <Route path="agendamentos" element={<WhatsAppScheduledMessagesRoute />} />
+              </Route>
               <Route path="disparos" element={<WhatsAppCampaignsWrapper />} />
               <Route path="disparos/:campaignId" element={<WhatsAppCampaignDetailWrapper />} />
               <Route path="tarefas" element={<Navigate to="/painel/agenda" replace />} />

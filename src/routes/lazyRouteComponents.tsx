@@ -19,6 +19,7 @@ export const LeadsManagerWrapper = lazyWithChunkRecovery(() => import('../pages/
 export const ApiDocsWrapper = lazyWithChunkRecovery(() => import('../pages/routes/ApiDocsWrapper'));
 export const ContractsManagerWrapper = lazyWithChunkRecovery(() => import('../pages/routes/ContractsManagerWrapper'));
 export const WhatsAppInboxWrapper = lazyWithChunkRecovery(() => import('../pages/routes/WhatsAppInboxWrapper'));
+export const WhatsAppScheduledMessagesRoute = lazyWithChunkRecovery(() => import('../features/communication/whatsapp/WhatsAppScheduledMessagesRoute'));
 export const WhatsAppCampaignsWrapper = lazyWithChunkRecovery(() => import('../pages/routes/WhatsAppCampaignsWrapper'));
 export const WhatsAppCampaignDetailWrapper = lazyWithChunkRecovery(() => import('../pages/routes/WhatsAppCampaignDetailWrapper'));
 export const BlogTab = lazyWithChunkRecovery(() => import('../features/blog/BlogTabScreen'));

@@ -30,8 +30,6 @@ type InboxSelectedChatLifecycleOptions = {
     setRetryPendingMessage: Dispatch<SetStateAction<CommWhatsAppMessage | null>>;
     setStatusReminderLead: Dispatch<SetStateAction<InboxStatusReminderLead | null>>;
     setStatusReminderPromptMessage: Dispatch<SetStateAction<string | null>>;
-    setScheduleMessageModalOpen: Dispatch<SetStateAction<boolean>>;
-    setScheduledMessagesPanelOpen: Dispatch<SetStateAction<boolean>>;
     setChatFilesOpen: Dispatch<SetStateAction<boolean>>;
     setMediaDrawerOpen: Dispatch<SetStateAction<boolean>>;
     setLeadSearchQuery: Dispatch<SetStateAction<string>>;
@@ -49,8 +47,6 @@ export const useInboxSelectedChatLifecycle = ({ selectedChatId, leadDrawerOpen, 
     setRetryPendingMessage,
     setStatusReminderLead,
     setStatusReminderPromptMessage,
-    setScheduleMessageModalOpen,
-    setScheduledMessagesPanelOpen,
     setChatFilesOpen,
     setMediaDrawerOpen,
     setLeadSearchQuery,
@@ -71,8 +67,6 @@ export const useInboxSelectedChatLifecycle = ({ selectedChatId, leadDrawerOpen, 
     setRetryPendingMessage(null);
     setStatusReminderLead(null);
     setStatusReminderPromptMessage(null);
-    setScheduleMessageModalOpen(false);
-    setScheduledMessagesPanelOpen(false);
     setChatFilesOpen(false);
     setMediaDrawerOpen(false);
   }, [
@@ -84,8 +78,6 @@ export const useInboxSelectedChatLifecycle = ({ selectedChatId, leadDrawerOpen, 
     setRetryPendingMessage,
     setSaveContactDialogOpen,
     setSaveContactName,
-    setScheduleMessageModalOpen,
-    setScheduledMessagesPanelOpen,
     setStatusReminderLead,
     setStatusReminderPromptMessage,
   ]);

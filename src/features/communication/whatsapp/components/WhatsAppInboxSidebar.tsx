@@ -41,7 +41,6 @@ type WhatsAppInboxSidebarProps = {
   onOpenDashboard: () => void;
   onStartChat?: () => void;
   canViewAgenda: boolean;
-  allScheduledMessagesPanelOpen: boolean;
   searchDraft: string;
   onSearchDraftChange: (value: string) => void;
   hasActiveChatFilters: boolean;
@@ -97,7 +96,6 @@ export function WhatsAppInboxSidebar({
   onOpenDashboard,
   onStartChat,
   canViewAgenda,
-  allScheduledMessagesPanelOpen,
   searchDraft,
   onSearchDraftChange,
   hasActiveChatFilters,
@@ -173,9 +171,12 @@ export function WhatsAppInboxSidebar({
         <div className="flex flex-col gap-3">
           <div className="whatsapp-inbox-sidebar-title flex items-center justify-between gap-2">
             <span>Conversas <small>{sidebarChats.length}</small></span>
-            {onStartChat ? (
-              <IconButton variant="ghost" size="sm" aria-label="Nova conversa" title="Nova conversa" onClick={onStartChat}><SquarePen aria-hidden="true" /></IconButton>
-            ) : null}
+            <div className="flex items-center gap-1">
+              <IconButton variant="ghost" size="sm" aria-label="Mensagens agendadas e sequências" title="Mensagens agendadas e sequências" onClick={onOpenScheduledMessages}><CalendarClock aria-hidden="true" /></IconButton>
+              {onStartChat ? (
+                <IconButton variant="ghost" size="sm" aria-label="Nova conversa" title="Nova conversa" onClick={onStartChat}><SquarePen aria-hidden="true" /></IconButton>
+              ) : null}
+            </div>
           </div>
 
           <SearchInput
@@ -209,7 +210,7 @@ export function WhatsAppInboxSidebar({
                 <PopoverContent align="end" className="kds-workspace-action-menu" aria-label="Ações das conversas">
                   <DropdownOption role="button" aria-pressed={archivedSectionOpen} onClick={() => selectAction(() => onSwitchArchivedSection(!archivedSectionOpen))}><Archive className="kds-control-icon" aria-hidden="true" />{archivedSectionOpen ? 'Voltar às conversas' : 'Conversas arquivadas'}{archivedChatsCount > 0 && <small>{archivedChatsCount}</small>}</DropdownOption>
                   <DropdownOption role="button" disabled={!canViewAgenda} onClick={() => selectAction(onOpenAgenda)}><Calendar className="kds-control-icon" aria-hidden="true" />Agenda do WhatsApp</DropdownOption>
-                  <DropdownOption role="button" aria-pressed={allScheduledMessagesPanelOpen} onClick={() => selectAction(onOpenScheduledMessages)}><CalendarClock className="kds-control-icon" aria-hidden="true" />Mensagens agendadas</DropdownOption>
+                  <DropdownOption role="button" onClick={() => selectAction(onOpenScheduledMessages)}><CalendarClock className="kds-control-icon" aria-hidden="true" />Mensagens agendadas</DropdownOption>
                   <DropdownOption role="button" onClick={() => selectAction(onOpenDashboard)}><BarChart3 className="kds-control-icon" aria-hidden="true" />Painel WhatsApp</DropdownOption>
                 </PopoverContent>
               </Popover>

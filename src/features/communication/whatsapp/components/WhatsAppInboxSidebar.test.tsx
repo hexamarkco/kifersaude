@@ -10,7 +10,7 @@ const sidebarProps = {
   archivedChatsLoading: false, archivedChatsLoadingMore: false, archivedChatsHasMore: false,
   onSwitchArchivedSection: noop, onLoadMoreArchivedChats: noop, onOpenAgenda: noop,
   onOpenScheduledMessages: noop, onOpenDashboard: noop, onStartChat: noop, canViewAgenda: true,
-  allScheduledMessagesPanelOpen: false, searchDraft: '', onSearchDraftChange: noop,
+  searchDraft: '', onSearchDraftChange: noop,
   hasActiveChatFilters: false, activeChatFiltersCount: 0, onClearFilters: noop,
   unreadOnly: false, onShowUnread: noop,
   chatRefreshError: null, chatLoadError: false, loading: false, onRetryChatLoad: noop,

@@ -2,7 +2,7 @@ import { checkCapiCredential } from '../meta-ads/capi.ts';
 // @vitest-environment node
 import { createHmac, webcrypto } from 'node:crypto';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { buildConversion, canSend, mapGraphLead, parseNotifications, verifySignature,
+import { buildConversion, canSend, mapGraphLead, parseNotifications, readGraphCapiConsent, verifySignature,
   MetaError, retryDelay, type MetaConfig, type Receipt, type Conversion, type CapiApproval } from '../meta-ads/domain.ts';
 import { createGraphClient } from '../meta-ads/graph.ts';
 import { isValidationLeadId, runMetaWorker, type WorkerDependencies } from '../meta-ads/worker.ts';
@@ -31,6 +31,18 @@ const event: Conversion = { event_id: 'synthetic-event',leadgen_id: receipt.lead
 const sign = (body: string) => `sha256=${createHmac('sha256','example-meta-secret').update(body).digest('hex')}`;
 const post = (body: string, signature = sign(body)) => new Request('https://local.invalid/webhook', {
   method: 'POST',body,headers: { 'x-hub-signature-256': signature },
+});
+
+it('requires an affirmative response to the exact optional checkbox on the matching Meta submission', () => {
+  const notice = { notice_version: 'pilot-v1', checkbox_key: 'optional_1' };
+  const checked = { checkbox_key: 'optional_1', is_checked: '1' };
+  const payload = { id: receipt.leadgen_id, custom_disclaimer_responses: [checked] };
+  expect(readGraphCapiConsent(payload, receipt.leadgen_id, notice)).toEqual(notice);
+  expect(readGraphCapiConsent(payload, config.formId, notice)).toBeNull();
+  expect(readGraphCapiConsent(graphLead(), receipt.leadgen_id, notice)).toBeNull();
+  expect(readGraphCapiConsent({ ...payload, custom_disclaimer_responses: [{ ...checked, is_checked: '' }] }, receipt.leadgen_id, notice)).toBeNull();
+  expect(readGraphCapiConsent({ ...payload, custom_disclaimer_responses: [checked, checked] }, receipt.leadgen_id, notice)).toBeNull();
+  expect(() => buildConversion({ ...event, kind: 'contract_completed', event_name: approval.contractEvent }, approval)).toThrow('CAPI_EVENT_NOT_ALLOWED');
 });
 
 describe('Meta webhook', () => {

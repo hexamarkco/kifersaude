@@ -81,13 +81,15 @@ beforeAll(async () => {
   await db.exec(readFileSync(resolve('supabase/migrations/20261130130954_meta_ads_disqualification_report.sql'),'utf8'));
   await db.exec(readFileSync(resolve('supabase/migrations/20261130132404_meta_ads_preserve_qualification_outcome.sql'),'utf8'));
   await db.exec(readFileSync(resolve('supabase/migrations/20261201123846_meta_ads_initial_lead_event.sql'),'utf8'));
+  await db.exec(readFileSync(resolve('supabase/migrations/20261205004708_scope_meta_capi_event_delivery.sql'),'utf8'));
+  await db.exec(readFileSync(resolve('supabase/migrations/20261205010110_require_meta_capi_marketing_consent.sql'),'utf8'));
   for (const [name, stageId] of Object.entries(stages)) {
     await db.query('INSERT INTO lead_status_config VALUES($1,$2,true,false,10)', [stageId,name]);
     await db.query('INSERT INTO private.lead_status_aliases VALUES($1,$2)', [name,stageId]);
   }
 },60000);
 beforeEach(async () => {
-  await db.exec(`TRUNCATE public.meta_integration_attempts,public.meta_conversion_events,public.meta_commercial_reviews,
+  await db.exec(`TRUNCATE private.meta_capi_consent_notices,public.meta_integration_attempts,public.meta_conversion_events,public.meta_commercial_reviews,
     public.meta_lead_attributions,public.meta_lead_receipts,public.opportunity_leads,public.opportunities,public.contracts,
     public.leads,public.test_flow_entries,public.meta_capi_authorizations CASCADE;`);
   await db.query(`UPDATE integration_settings SET settings=jsonb_build_object('enabled',true,'pageId',$1::text,'formId',$2::text,
@@ -117,13 +119,16 @@ const changeStage = (leadId: string, stage: keyof typeof stages) =>
   db.query('UPDATE leads SET status_id=$1 WHERE id=$2', [stages[stage],leadId]);
 const funnelKinds = async () => (await db.query<{ kind: string }>('SELECT kind FROM meta_conversion_events ORDER BY kind')).rows.map((row) => row.kind);
 const reconcileFunnel = () => scalar<number>('meta_funnel_reconcile');
-async function funnelImport(index = 1, traffic = 'paid', phone = `1202555010${index}`) {
+const consentNotice = { notice_version: 'pilot-v1', checkbox_key: 'optional_1' };
+const registerConsentNotice = () => db.query(`INSERT INTO private.meta_capi_consent_notices(form_id,notice_version,checkbox_key,approved_by,active_from)
+  VALUES($1,$2,$3,$4,now()-interval '2 days')`, [form,consentNotice.notice_version,consentNotice.checkbox_key,admin]);
+async function funnelImport(index = 1, traffic = 'paid', phone = `1202555010${index}`, consent = false) {
   const leadgenId = `99999999999999${index}`;
   await enqueue(leadgenId);
   const lease = (await claim())!;
-  const leadId = await scalar<string>('meta_ads_import',[lease.leadgen_id,lease.lock_token,JSON.stringify({
+  const leadId = await scalar<string>('meta_ads_import_with_capi_consent',[lease.leadgen_id,lease.lock_token,JSON.stringify({
     name: 'Synthetic Funnel Contact',phone,campaign_id: '444444444444444',adset_id: '555555555555555',traffic_type: traffic,
-  })]);
+  }), consent ? JSON.stringify(consentNotice) : null]);
   const attr = await value<string>('SELECT id::text AS value FROM meta_lead_attributions WHERE leadgen_id=$1',[leadgenId]);
   return { leadId, attr, leadgenId };
 }
@@ -230,7 +235,8 @@ it('requires trusted historical time, preserves original attribution and exclude
 });
 
 it('claims only globally authorized events, retries the same ID and requires a positive Graph acknowledgment', async () => {
-  const { leadId } = await funnelImport();
+  await registerConsentNotice();
+  const { leadId } = await funnelImport(1, 'paid', undefined, true);
   await changeStage(leadId!,'proposal'); await reconcileFunnel();
   const approval: CapiApproval = {
     enabled: true,complianceApproved: true,authorizationReference: 'synthetic-approval-v1',
@@ -242,8 +248,8 @@ it('claims only globally authorized events, retries the same ID and requires a p
   expect(await claimDelivery()).toBeNull();
   expect(await value<string>('SELECT status AS value FROM meta_conversion_events')).toBe('held');
   await db.query("UPDATE integration_settings SET settings=settings || jsonb_build_object('adAccountId','act_111111111111111')");
-  await db.query(`INSERT INTO meta_capi_authorizations(reference,dataset_id,qualified_event,contract_event,ad_account_id,campaign_id,approved_by,earliest_event_at,expires_at)
-    VALUES($1,$2,$3,$4,'act_111111111111111','444444444444444',$5,now()-interval '1 day',now()+interval '1 day')`,[...args,admin]);
+  await db.query(`INSERT INTO meta_capi_authorizations(reference,dataset_id,qualified_event,contract_event,ad_account_id,campaign_id,form_id,approved_by,earliest_event_at,expires_at)
+    VALUES($1,$2,$3,$4,'act_111111111111111','444444444444444',$5,$6,now()-interval '2 days',now()+interval '1 day')`,[...args,form,admin]);
   expect(await scalar('meta_capi_gate',[args[0],'444444444444444',args[2],args[3]])).toBe('DATASET_MISMATCH');
   expect(await scalar('meta_capi_gate',args)).toBe('INITIAL_LEAD_NOT_APPROVED');
   expect(await claimDelivery()).toBeNull();
@@ -283,8 +289,9 @@ it('claims only globally authorized events, retries the same ID and requires a p
 });
 
 it('queues one valid imported form per receipt and sends Lead first only with explicit authorization', async () => {
+  await registerConsentNotice();
   const original = await funnelImport(1);
-  await funnelImport(2,'paid','12025550101');
+  await funnelImport(2,'paid','12025550101',true);
   await funnelImport(3,'organic');
   await funnelImport(4,'unknown');
   await db.query("UPDATE meta_lead_receipts SET imported_at=meta_created_at WHERE leadgen_id=$1",[original.leadgenId]);
@@ -295,8 +302,8 @@ it('queues one valid imported form per receipt and sends Lead first only with ex
 
   await db.query("UPDATE integration_settings SET settings=settings || jsonb_build_object('adAccountId','act_111111111111111')");
   const args = ['lead-approval-v1','777777777777777','QualifiedLead','ConvertedLead'];
-  await db.query(`INSERT INTO meta_capi_authorizations(reference,dataset_id,qualified_event,contract_event,ad_account_id,campaign_id,approved_by,earliest_event_at,expires_at)
-    VALUES($1,$2,$3,$4,'act_111111111111111','444444444444444',$5,now()-interval '1 day',now()+interval '1 day')`,[...args,admin]);
+  await db.query(`INSERT INTO meta_capi_authorizations(reference,dataset_id,qualified_event,contract_event,ad_account_id,campaign_id,form_id,approved_by,earliest_event_at,expires_at)
+    VALUES($1,$2,$3,$4,'act_111111111111111','444444444444444',$5,$6,now()-interval '2 days',now()+interval '1 day')`,[...args,form,admin]);
   expect(await scalar('meta_capi_claim',args)).toBeNull();
   await db.query('UPDATE meta_capi_authorizations SET initial_lead_approved=true');
   const first = await scalar<Conversion>('meta_capi_claim',args);
@@ -313,6 +320,47 @@ it('queues one valid imported form per receipt and sends Lead first only with ex
   expect(await scalar('meta_capi_validate',[first?.event_id,first?.lock_token,...args])).toBeNull();
   await db.query("UPDATE meta_lead_attributions SET campaign_id='555555555555555'");
   expect(await scalar('meta_capi_validate',[first?.event_id,first?.lock_token,...args])).toBe('COMMERCIAL_SIGNAL_REVOKED');
+});
+
+it('restricts delivery to an opted-in cohort, honors withdrawal after claim and keeps contracts internal', async () => {
+  await registerConsentNotice();
+  const current = await funnelImport(1, 'paid', undefined, true);
+  const historical = await funnelImport(2, 'paid', undefined, true);
+  const otherForm = await funnelImport(3, 'paid', undefined, true);
+  const declined = await funnelImport(4);
+  const skipped = await funnelImport(5, 'paid', undefined, true);
+  await changeStage(current.leadId,'proposal');
+  await changeStage(current.leadId,'converted');
+  await db.query("INSERT INTO contracts VALUES($1,$2,'SYNTHETIC',clock_timestamp(),'example')",[id(10),current.leadId]);
+  await changeStage(historical.leadId,'proposal');
+  await changeStage(otherForm.leadId,'proposal');
+  await changeStage(declined.leadId,'proposal');
+  await changeStage(skipped.leadId,'decision');
+  await reconcileFunnel();
+  await db.query("UPDATE meta_lead_attributions SET meta_created_at=now()-interval '3 days' WHERE id=$1",[historical.attr]);
+  await db.query("UPDATE meta_lead_attributions SET form_id='333333333333333' WHERE id=$1",[otherForm.attr]);
+
+  await db.query("UPDATE integration_settings SET settings=settings || jsonb_build_object('adAccountId','act_111111111111111')");
+  const args = ['scoped-approval','777777777777777','QualifiedLead','ConvertedLead'];
+  await db.query(`INSERT INTO meta_capi_authorizations(reference,dataset_id,qualified_event,contract_event,
+      ad_account_id,campaign_id,approved_by,earliest_event_at,expires_at,initial_lead_approved)
+    VALUES($1,$2,$3,$4,'act_111111111111111','444444444444444',$5,now()-interval '2 days',now()+interval '1 day',true)`,[...args,admin]);
+  expect(await scalar('meta_capi_gate',args)).toBe('FORM_SCOPE_REQUIRED');
+  await db.query("UPDATE meta_capi_authorizations SET form_id='333333333333333'");
+  expect(await scalar('meta_capi_gate',args)).toBe('CONSENT_NOTICE_REQUIRED');
+  await db.query('UPDATE meta_capi_authorizations SET form_id=$1',[form]);
+  const qualified = await scalar<Conversion>('meta_capi_claim',args);
+  expect(qualified).toMatchObject({ kind:'qualified_lead', attribution_id:current.attr });
+  expect(await scalar('meta_capi_validate',[qualified.event_id,qualified.lock_token,...args])).toBeNull();
+  await expect(scalar('meta_capi_withdraw_consent',[observer,current.attr])).rejects.toThrow('FORBIDDEN');
+  expect(await scalar('meta_capi_withdraw_consent',[admin,current.attr])).toBe(true);
+  expect(await scalar('meta_capi_validate',[qualified.event_id,qualified.lock_token,...args])).toBe('COMMERCIAL_SIGNAL_REVOKED');
+  expect(await value<number>("SELECT count(*)::integer AS value FROM meta_conversion_events WHERE status='held'")).toBe(5);
+  expect(await scalar('meta_capi_claim',args)).toBeNull();
+
+  await db.query('UPDATE meta_capi_authorizations SET contract_completed_approved=true');
+  expect(await scalar('meta_capi_claim',args)).toBeNull();
+  expect(await value<string>("SELECT status AS value FROM meta_conversion_events WHERE kind='contract_completed'")).toBe('held');
 });
 
 it('uses stable CRM origin and owner IDs after either display name is renamed', async () => {

@@ -1,5 +1,5 @@
 import { WhatsAppInboxDialog } from './WhatsAppInboxDialog';
-import { FieldLabel, Text } from '../../../../design-system';
+import { FieldLabel, Heading, Text } from '../../../../design-system';
 import { FileInput, ActionSurface } from '../../../../design-system';
 import { useState, useMemo, useCallback, useEffect, useRef, type ChangeEvent } from 'react';
 import { ArrowLeft, Calendar, CalendarClock, Clock, MessageSquare, Plus, Repeat, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
@@ -1003,7 +1003,7 @@ export default function WhatsAppScheduleMessageModal({
           <Button variant="ghost" size="sm" onClick={handleClose} disabled={submitting || hasUploadingAttachment}>
             <ArrowLeft className="kds-control-icon" aria-hidden="true" /> Voltar à lista
           </Button>
-          <h2>{title}</h2>
+          <Heading level={2} size="lg">{title}</Heading>
         </header>
         <div className="whatsapp-scheduled-editor-body">{fields}</div>
         <footer className="whatsapp-scheduled-editor-footer">{footer}</footer>

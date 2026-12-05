@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, CalendarClock, ChevronRight, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 
 import {
+  ActionSurface,
   Alert,
   Badge,
   Button,
@@ -926,7 +927,7 @@ function ScheduledRow({ contactDisplayName, phone, summary, detail, error, sched
   </>;
   return (
     <li className={`whatsapp-scheduled-row${selected ? ' is-selected' : ''}`}>
-      {onEdit ? <button type="button" className="whatsapp-scheduled-row-main" aria-label={`Editar agendamento de ${name}`} aria-pressed={selected} onClick={onEdit}>{content}</button>
+      {onEdit ? <ActionSurface variant="plain" padding="none" type="button" className="whatsapp-scheduled-row-main" aria-label={`Editar agendamento de ${name}`} aria-pressed={selected} onClick={onEdit}>{content}</ActionSurface>
         : <div className="whatsapp-scheduled-row-main">{content}</div>}
       {actions && <div className="whatsapp-scheduled-row-actions">{actions}</div>}
     </li>

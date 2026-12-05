@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button, Text } from '../../../../design-system';
+import { Button, Heading, Text } from '../../../../design-system';
 
 const PAGE_SIZE = 10;
 
@@ -41,7 +41,7 @@ export default function ScheduledItemsSection<T>({ title, items, getDate, render
     <section className="whatsapp-scheduled-list" aria-label={title}>
       {Array.from(groups, ([day, group]) => (
         <section key={day} className="whatsapp-scheduled-day" aria-label={day}>
-          <h3>{day}</h3>
+          <Heading level={3} size="sm" tone="muted">{day}</Heading>
           <ul className="whatsapp-scheduled-rows">{group.map(renderItem)}</ul>
         </section>
       ))}

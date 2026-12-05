@@ -12,7 +12,7 @@ function client(leads = [lead], total = leads.length) {
 }
 describe('kifer_list_leads', () => {
   it('is strictly read-only and uses the read scope', () => {
-    expect(MCP_LIST_LEADS_TOOL.inputSchema?.additionalProperties).toBe(false);
+    expect(MCP_LIST_LEADS_TOOL.inputSchema).toMatchObject({ additionalProperties: false });
     expect(attachMcpOAuthSecuritySchemes([MCP_LIST_LEADS_TOOL])[0].securitySchemes?.[0].scopes).toEqual(['kifer.read']);
   });
   it.each([
@@ -31,7 +31,7 @@ describe('kifer_list_leads', () => {
     expect(await executeMcpListLeads(supabase, { page: 2, page_size: 50 })).toEqual({ success: true, page: 2, page_size: 50, total: 51, leads: [lead] });
     expect(rpc).toHaveBeenCalledWith('mcp_list_leads', expect.objectContaining({ p_page: 2, p_page_size: 50, p_arquivado: null, p_order_by: 'created_at', p_ascending: false }));
   });
-  it.each([{ origem_id: 'bad' }, { status_id: 'bad' }, { responsavel_id: 'bad' }, { page_size: 0 }, { page_size: 101 }, { page_size: '50' }, { page: 0 }, { status: 'Atendimento', status_id: id }, { created_at_de: '2026-02-30T00:00:00Z' }, { created_at_de: '2026-11-12' }, { extra: true }, [], null])('rejects invalid input without querying (%j)', async (args) => {
+  it.each([{ origem_id: 'bad' }, { status_id: 'bad' }, { responsavel_id: 'bad' }, { page_size: 0 }, { page_size: 101 }, { page_size: '50' }, { page: 0 }, { status: 'Atendimento', status_id: id }, { created_at_de: '2026-02-30T00:00:00Z' }, { created_at_de: '2026-11-12T24:00:00Z' }, { created_at_de: '2026-11-12' }, { extra: true }, [], null])('rejects invalid input without querying (%j)', async (args) => {
     const { rpc, supabase } = client();
     expect(await executeMcpListLeads(supabase, args)).toMatchObject({ success: false, error_code: 'INVALID_INPUT' });
     expect(rpc).not.toHaveBeenCalled();

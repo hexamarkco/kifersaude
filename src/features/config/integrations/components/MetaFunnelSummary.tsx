@@ -3,7 +3,7 @@ import {
   Alert, Badge, Button, Card, DisclosureTrigger, Field, Input, LoadingState,
   RecordFieldsSkeleton, SectionHeader, Select, Text,
 } from '../../../../design-system';
-import { correctMetaFunnel, setMetaCapiPaused } from '../data/metaAdsApi';
+import { correctMetaFunnel, setMetaCapiPaused, withdrawMetaCapiConsent } from '../data/metaAdsApi';
 import type { MetaFunnelEventKind, MetaFunnelFilters, MetaFunnelReport } from '../domain/metaAds';
 import { useMetaFunnel } from '../hooks/useMetaFunnel';
 
@@ -22,6 +22,8 @@ const block: Record<string, string> = {
   TOKEN_MISSING: 'A credencial de envio está ausente.',
   DATASET_MISSING: 'A fonte de eventos está ausente ou inválida.',
   CAMPAIGN_SCOPE_REQUIRED: 'A autorização precisa identificar a campanha que pode receber eventos.',
+  FORM_SCOPE_REQUIRED: 'A autorização precisa identificar o formulário com o aviso de privacidade aprovado.',
+  CONSENT_NOTICE_REQUIRED: 'O formulário ainda precisa ter um aviso de privacidade e uma opção de consentimento registrados.',
   INITIAL_LEAD_NOT_APPROVED: 'O evento de entrada ainda não está autorizado.',
   EVENT_MAPPING_MISMATCH: 'Os eventos configurados divergem dos autorizados.',
   EVENT_MAPPING_INVALID: 'Os dois nomes de evento precisam estar configurados e ser distintos.',
@@ -100,14 +102,18 @@ export function MetaFunnelSummary() {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [mutationError, setMutationError] = useState('');
+  const [withdrawal, setWithdrawal] = useState<{ id: string; name: string } | null>(null);
+  const [withdrawalSuccess, setWithdrawalSuccess] = useState('');
   const [correction, setCorrection] = useState<{ id: string; kind: MetaFunnelEventKind; reason: string } | null>(null);
   const { report, error, pending } = useMetaFunnel(filters, revision);
   const mutate = async (operation: () => Promise<void>) => {
     setBusy(true);
     setMutationError('');
+    setWithdrawalSuccess('');
     try {
       await operation();
       setCorrection(null);
+      setWithdrawal(null);
       setRevision((current) => current + 1);
     } catch (failure) {
       setMutationError(failure instanceof Error ? failure.message : 'Não foi possível concluir a alteração.');
@@ -122,6 +128,7 @@ export function MetaFunnelSummary() {
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
         event.preventDefault();
         setCorrection(null);
+        setWithdrawal(null);
         setFilters({ ...draft });
       }}>
         <Field label="De"><Input type="date" required value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} /></Field>
@@ -143,6 +150,7 @@ export function MetaFunnelSummary() {
       {pending && <LoadingState label="Consultando o funil comercial" placeholder={<RecordFieldsSkeleton />} />}
       {error && <Alert tone="danger">{error}</Alert>}
       {mutationError && <Alert tone="danger">{mutationError}</Alert>}
+      {withdrawalSuccess && <Alert tone="success">{withdrawalSuccess}</Alert>}
       {report && !pending && <>
         {report.capiBlockReason
           ? <Alert tone="warning">{block[report.capiBlockReason] ?? 'O envio está bloqueado. Confira a configuração da integração.'}</Alert>
@@ -185,7 +193,19 @@ export function MetaFunnelSummary() {
                   onClick={() => setCorrection({ id: row.id, kind: 'qualified_lead', reason: '' })}>Corrigir qualificação</Button>}
                 {row.converted_at && !row.conversion_corrected_at && <Button size="sm" variant="secondary"
                   onClick={() => setCorrection({ id: row.id, kind: 'contract_completed', reason: '' })}>Corrigir conversão</Button>}
+                <Button size="sm" variant="secondary" disabled={busy}
+                  onClick={() => setWithdrawal({ id: row.id, name: row.lead_name })}>Registrar revogação</Button>
               </div>
+              {withdrawal?.id === row.id && <div className="space-y-2">
+                <Text>Confirme o pedido de {withdrawal.name} para interromper os próximos envios à Meta. O atendimento continua normalmente.</Text>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" loading={busy} onClick={() => void mutate(async () => {
+                    await withdrawMetaCapiConsent(withdrawal.id);
+                    setWithdrawalSuccess(`Revogação registrada para ${withdrawal.name}.`);
+                  })}>Confirmar revogação do consentimento</Button>
+                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => setWithdrawal(null)}>Cancelar</Button>
+                </div>
+              </div>}
               {correction?.id === row.id && <form className="space-y-2" onSubmit={(event) => {
                 event.preventDefault();
                 void mutate(() => correctMetaFunnel(row.id, correction.kind, correction.reason.trim()));

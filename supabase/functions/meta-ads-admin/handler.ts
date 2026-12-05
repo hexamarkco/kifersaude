@@ -54,6 +54,13 @@ export function createAdminHandler(deps: AdminDependencies) {
         return await deps.pauseCapi(auth.actor,body.paused) === true ? json({ changed: true })
           : json({ error: 'A autorização está indisponível ou já se encontra nesse estado.' }, 409);
       }
+      if (body.action === 'withdrawCapiConsent' && uuid(body.attributionId)) {
+        const changed = await deps.rpc('meta_capi_withdraw_consent', {
+          p_actor: auth.actor, p_attribution_id: body.attributionId,
+        });
+        return changed === true ? json({ changed: true })
+          : json({ error: 'O cadastro não foi localizado. Atualize a consulta.' }, 404);
+      }
       if (body.action === 'correctFunnel' && uuid(body.attributionId) &&
         (body.kind === 'qualified_lead' || body.kind === 'contract_completed') &&
         typeof body.reason === 'string' && body.reason.trim().length > 0 && body.reason.length <= 300) {

@@ -253,9 +253,10 @@ a precisão. [Guia de implementação da Meta](https://developers.facebook.com/d
 Após confirmação e autorização de produção, registrar uma nova referência na
 tabela restrita `meta_capi_authorizations` por operação administrativa de banco.
 O registro inclui `reference`, `dataset_id`, `ad_account_id`,
-`qualified_event`, `contract_event`, `approved_by`, `expires_at` e
+`qualified_event`, `contract_event`, `campaign_id`, `form_id`, `approved_by`, `expires_at` e
 `earliest_event_at`. O autor deve ser o aprovador humano real. O padrão autoriza
-eventos somente a partir do registro da aprovação. Fixar um limite anterior
+eventos de leads que enviaram o formulário a partir do registro da aprovação.
+O formulário selecionado deve corresponder ao aviso de privacidade aprovado. Fixar um limite anterior
 exige aprovação do envio histórico e continua sujeito ao limite de sete dias.
 Uma substituição de conta, dataset ou mapeamento exige nova referência. Revogar
 a referência antiga registra `revoked_at` e impede novos claims. A pausa
@@ -265,9 +266,47 @@ requisição já iniciada pode terminar enquanto a pausa entra em vigor.
 O evento inicial usa o nome reservado `Lead` e a hora real da importação.
 A fila recebe uma entrada por formulário pago válido, inclusive se o formulário
 identificou um contato que já existia. A entrega exige `initial_lead_approved=true`
-na autorização do dataset. Essa autorização também exige o ID da campanha.
-A fila só libera e valida eventos da campanha autorizada. Os nomes reservados para qualificação e contratação
-devem ser distintos entre si e de `Lead`.
+na autorização do dataset. A fila libera e valida eventos no escopo da campanha
+e do formulário autorizados. A qualificação enviada exige a passagem real por
+Proposta Enviada. Decisão, contratação e conversão continuam compondo o funil
+interno. O servidor bloqueia o evento de contratação nesta integração.
+
+### Formulário e consentimento do piloto
+
+Use um formulário novo para a campanha aprovada, com o link para a
+[Política de Privacidade](https://www.kifersaude.com.br/politica-de-privacidade)
+e uma caixa separada, opcional e desmarcada por padrão. Texto para revisão:
+
+> Declaro ter 18 anos ou mais e autorizo a Kifer Saúde a compartilhar com a Meta
+> o identificador deste cadastro, o recebimento da solicitação e o envio da
+> cotação, com a data e hora de cada etapa, para medir e melhorar a entrega dos
+> anúncios da Kifer Saúde. A escolha é opcional e o atendimento é o mesmo se
+> eu recusar. Posso retirar a autorização pelos canais de privacidade da
+> Kifer Saúde.
+
+O responsável pela privacidade deve confirmar o texto, a finalidade e, quando
+aplicável, o mecanismo de transferência internacional antes da publicação
+do formulário. Guarde a versão do aviso e a evidência de que a caixa é
+opcional. Confirme a chave que a Meta retorna para a caixa com um envio de
+teste marcado e outro desmarcado. Registre o formulário, a versão aprovada,
+a chave e o aprovador em `private.meta_capi_consent_notices` e mantenha a
+data inicial na ativação aprovada. Uma mudança de aviso usa outro formulário.
+O worker registra o consentimento afirmativo e a data da solicitação.
+Resposta ausente, desmarcada ou ambígua permite o atendimento normal e mantém
+os eventos retidos.
+
+Quando um titular pedir a revogação, um administrador verifica a identidade
+pelos canais de privacidade, localiza o contato em **Resultado comercial do
+Meta Ads → Consultar contatos e sinais** e confirma **Registrar revogação**.
+Isso bloqueia próximos envios vinculados às autorizações anteriores daquele
+contato no CRM. Uma requisição externa já iniciada pode terminar.
+
+Para publicar os controles sem interromper a captação, mantenha a API de
+Conversões desativada, aplique as migrations de escopo e consentimento nessa
+ordem e só então publique `meta-ads-worker`, `meta-ads-admin` e o frontend.
+Confira a importação de um formulário legado com o envio desativado. Depois
+da aprovação do novo formulário na Meta, mapeie seu ID à pergunta comercial
+em **Configurações → Integrações → Meta Ads** antes de vinculá-lo ao anúncio.
 
 Provisionar no servidor `META_CAPI_ACCESS_TOKEN`, `META_CAPI_DATASET_ID`,
 `META_CAPI_QUALIFIED_EVENT`, `META_CAPI_CONTRACT_EVENT` e

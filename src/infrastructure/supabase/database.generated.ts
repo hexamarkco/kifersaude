@@ -6355,10 +6355,12 @@ export type Database = {
           approved_at: string
           approved_by: string
           campaign_id: string | null
+          contract_completed_approved: boolean
           contract_event: string
           dataset_id: string
           earliest_event_at: string
           expires_at: string
+          form_id: string | null
           initial_lead_approved: boolean
           paused_at: string | null
           paused_by: string | null
@@ -6372,10 +6374,12 @@ export type Database = {
           approved_at?: string
           approved_by: string
           campaign_id?: string | null
+          contract_completed_approved?: boolean
           contract_event: string
           dataset_id: string
           earliest_event_at?: string
           expires_at: string
+          form_id?: string | null
           initial_lead_approved?: boolean
           paused_at?: string | null
           paused_by?: string | null
@@ -6388,10 +6392,12 @@ export type Database = {
           approved_at?: string
           approved_by?: string
           campaign_id?: string | null
+          contract_completed_approved?: boolean
           contract_event?: string
           dataset_id?: string
           earliest_event_at?: string
           expires_at?: string
+          form_id?: string | null
           initial_lead_approved?: boolean
           paused_at?: string | null
           paused_by?: string | null
@@ -9821,6 +9827,23 @@ export type Database = {
               merged: boolean
             }[]
           }
+      comm_whatsapp_record_call: {
+        Args: {
+          p_call_direction: string
+          p_channel_id: string
+          p_chat_jid: string
+          p_display_name: string
+          p_duration_seconds: number
+          p_external_id: string
+          p_occurred_at: string
+          p_phone: string
+          p_priority: number
+          p_started_at: string
+          p_state: string
+          p_video: boolean
+        }
+        Returns: boolean
+      }
       comm_whatsapp_refresh_channel_chat_identities: {
         Args: { p_channel_id: string }
         Returns: number
@@ -10846,6 +10869,22 @@ export type Database = {
         Args: { p_actor_user_id: string; p_opportunity_id: string }
         Returns: Json
       }
+      mcp_list_leads: {
+        Args: {
+          p_arquivado: boolean
+          p_ascending: boolean
+          p_created_at_ate: string
+          p_created_at_de: string
+          p_order_by: string
+          p_origem_id: string
+          p_page: number
+          p_page_size: number
+          p_responsavel_id: string
+          p_status: string
+          p_status_id: string
+        }
+        Returns: Json
+      }
       mcp_mutate_agenda_reminders: {
         Args: {
           p_actor_user_id: string
@@ -11045,6 +11084,10 @@ export type Database = {
         Args: { p_id: string; p_lead: Json; p_lock: string }
         Returns: string
       }
+      meta_ads_import_with_capi_consent: {
+        Args: { p_consent: Json; p_id: string; p_lead: Json; p_lock: string }
+        Returns: string
+      }
       meta_ads_reconcile: { Args: Record<PropertyKey, never>; Returns: number }
       meta_ads_release: {
         Args: {
@@ -11124,6 +11167,27 @@ export type Database = {
         }
         Returns: Json
       }
+      meta_capi_consent_notice: {
+        Args: { p_id: string; p_lock: string }
+        Returns: Json
+      }
+      meta_capi_event_in_scope: {
+        Args: {
+          a: Omit<
+            Database["public"]["Tables"]["meta_lead_attributions"]["Row"],
+            Database["public"]["Tables"]["meta_lead_attributions"]["ComputedFields"]
+          >
+          approval: Omit<
+            Database["public"]["Tables"]["meta_capi_authorizations"]["Row"],
+            Database["public"]["Tables"]["meta_capi_authorizations"]["ComputedFields"]
+          >
+          e: Omit<
+            Database["public"]["Tables"]["meta_conversion_events"]["Row"],
+            Database["public"]["Tables"]["meta_conversion_events"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
       meta_capi_gate: {
         Args: {
           p_contract: string
@@ -11164,6 +11228,10 @@ export type Database = {
           p_reference: string
         }
         Returns: string
+      }
+      meta_capi_withdraw_consent: {
+        Args: { p_actor: string; p_attribution_id: string }
+        Returns: boolean
       }
       meta_funnel_attribution_issue: {
         Args: {

@@ -62,6 +62,18 @@ export type ImportedLead = {
   campaign_id: string | null; campaign_name: string | null;
   adset_id: string | null; adset_name: string | null; ad_name: string | null;
 };
+
+export type CapiConsentNotice = { notice_version: string; checkbox_key: string };
+
+export function readGraphCapiConsent(
+  payload: unknown, leadId: string, notice: CapiConsentNotice,
+): CapiConsentNotice | null {
+  if (!isRecord(payload) || payload.id !== leadId || !Array.isArray(payload.custom_disclaimer_responses)) return null;
+  const matches = payload.custom_disclaimer_responses.filter((item: unknown) =>
+    isRecord(item) && item.checkbox_key === notice.checkbox_key);
+  return matches.length === 1 && matches[0].is_checked === '1' ? notice : null;
+}
+
 const label = (value: unknown) => typeof value === 'string' ? value.slice(0, 300) : null;
 export function mapGraphLead(payload: unknown, receipt: Receipt, config: MetaConfig): ImportedLead {
   if (!isRecord(payload) || payload.id !== receipt.leadgen_id || payload.form_id !== receipt.form_id ||
@@ -113,11 +125,10 @@ export function canSend(approval: CapiApproval): boolean {
   return capiConfigurationIssue(approval) === null;
 }
 export function buildConversion(event: Conversion, approval: CapiApproval, now = Date.now()) {
-  const eventNames: Record<Conversion['kind'], string> = {
-    initial_lead: 'Lead', qualified_lead: approval.qualifiedEvent, contract_completed: approval.contractEvent,
-  };
+  if (event.kind !== 'initial_lead' && event.kind !== 'qualified_lead') throw new MetaError('CAPI_EVENT_NOT_ALLOWED');
+  const eventName = event.kind === 'initial_lead' ? 'Lead' : approval.qualifiedEvent;
   if (!canSend(approval) || event.dataset_id !== approval.datasetId || event.approval_reference !== approval.authorizationReference ||
-    event.event_name !== eventNames[event.kind]) {
+    event.event_name !== eventName) {
     throw new MetaError('CAPI_APPROVAL_REQUIRED');
   }
   const time = Date.parse(event.occurred_at);

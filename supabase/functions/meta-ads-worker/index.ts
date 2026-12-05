@@ -2,7 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { isAuthorizedMetaWorker } from './auth.ts';
 import { createMetaRepository } from '../_shared/meta-ads/repository.ts';
 import { createGraphClient } from '../_shared/meta-ads/graph.ts';
-import { MetaError, type Receipt, type Conversion } from '../_shared/meta-ads/domain.ts';
+import { MetaError, readGraphCapiConsent, type CapiConsentNotice, type Receipt, type Conversion } from '../_shared/meta-ads/domain.ts';
 import { capiGateArgs, checkCapiCredential, confirmCapiReceipt, getCapiBlockReason, readCapiApproval } from '../_shared/meta-ads/capi.ts';
 import { isValidationLeadId, runMetaWorker } from '../_shared/meta-ads/worker.ts';
 
@@ -43,10 +43,23 @@ Deno.serve(async (req) => {
       importLead: async (receipt, lead) => {
         const validationOnly = isValidationLeadId(receipt.leadgen_id,
           [env('META_VALIDATION_LEAD_ID'),env('META_VALIDATION_LEAD_IDS')].join(','));
-        await repo.rpc(validationOnly ? 'meta_ads_validate_test_import' : 'meta_ads_import', {
-          p_id: receipt.leadgen_id,p_lock: receipt.lock_token,p_lead: lead,
-        });
-        if (validationOnly) return 'validated_test';
+        const receiptArgs = { p_id: receipt.leadgen_id, p_lock: receipt.lock_token };
+        if (validationOnly) {
+          await repo.rpc('meta_ads_validate_test_import', { ...receiptArgs, p_lead: lead });
+          return 'validated_test';
+        }
+        const notice = await repo.rpc<CapiConsentNotice | null>('meta_capi_consent_notice', receiptArgs);
+        let consent: CapiConsentNotice | null = null;
+        if (notice) {
+          try {
+            const graph = createGraphClient(env('META_GRAPH_VERSION'), env('META_PAGE_ACCESS_TOKEN'));
+            const response = await graph(receipt.leadgen_id, 'id,custom_disclaimer_responses');
+            consent = readGraphCapiConsent(response, receipt.leadgen_id, notice);
+          } catch {
+            // A failure to read optional consent must not stop the quote request.
+          }
+        }
+        await repo.rpc('meta_ads_import_with_capi_consent', { ...receiptArgs, p_lead: lead, p_consent: consent });
       },
       validateOutbound: async (event) => {
         const issue = await repo.rpc<string | null>('meta_capi_validate', {

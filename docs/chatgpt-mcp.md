@@ -49,6 +49,7 @@ O agendador oferece `kifer_update_scheduled_whatsapp_sequence` para editar sequ�
 | `kifer_bulk_enqueue_followup` | até 25 `lead_ids`, `flow_id`, `client_request_id` | Enfileira individualmente com chave determinística por ator, requisição e lead; repetições com payload divergente são recusadas. Aceita `dry_run`. |
 | `kifer_list_identity_conflicts` / `kifer_get_identity_conflict` | filtros fechados / `conflict_id` | Lista e consulta somente metadados mínimos. Detalhes brutos com telefone e mapeamentos não são expostos. |
 | `kifer_update_contract_status` / `kifer_cancel_contract` | `contract_id`, `expected_updated_at`, status opcional | Altera o status configurado com controle de concorrência otimista; impede reabrir contratos cancelados/encerrados e preserva gatilhos de lembrete. |
+| `kifer_list_leads` | filtros opcionais por UUID, status, período, arquivamento e paginação | Lista leads e métricas do chat mais recente para análise de funil, somente leitura. |
 | `kifer_list_lead_statuses` | sem parâmetros | Lista status comerciais ativos e válidos. |
 | `kifer_list_reminders` / `kifer_update_reminder` | filtros fechados / campos fechados | Consulta ou altera lembretes sem acesso genérico à tabela. |
 | `kifer_complete_reminder` / `kifer_cancel_reminder` | `reminder_id` | Conclui ou cancela sem exclusão física, preservando auditoria e a sincronização do próximo retorno. |
@@ -281,3 +282,12 @@ Conexões criadas antes dessa correção sem `offline_access` não receberam ref
 ## Revogacao
 
 Para interromper novas conexões, remova `KIFER_MCP_OAUTH_REDIRECT_URI` e publique a function novamente. Para revogar conexões existentes, revogue os tokens OAuth no banco ou retire o perfil `admin` da conta autorizadora; o servidor revalida essa permissão a cada chamada.
+
+
+### Listagem de leads para análise de funil
+
+`kifer_list_leads` exige OAuth de administrador com escopo `kifer.read`. Todos os filtros são opcionais: `origem_id`, `status_id`, `responsavel_id` (UUID), ou `status` (nome exato, não combinável com status_id), `created_at_de` e `created_at_ate` (inclusivos, com fuso), `arquivado` (omitido inclui ambos). Ordenação: `created_at` (padrão), `ultimo_contato` ou `nome_completo`, `ascending=false`; nulos no fim e ID como desempate. `page=1`, `page_size=50` (1–100). `total` conta todos os resultados filtrados, inclusive em página vazia.
+
+O chat vinculado por lead_id é escolhido por last_message_at, created_at e ID decrescentes, nulos por último. Contagens inbound/outbound referem-se às mensagens armazenadas desse chat, não a confirmações de entrega. Sem chat, IDs/datas/direção/estado são nulos e contagens zero. Nenhuma mensagem é retornada ou enviada, nenhum lead/chat é alterado; apenas a auditoria habitual do MCP é registrada.
+
+A resposta normal contém `leads` como objetos. Se exceder 40.000 caracteres, a mesma página é retornada com `encoding: "columns"`, `columns` (nomes dos campos na ordem), `leads` (linhas posicionais) e `dictionaries` (quando uma coluna está presente no dicionário, cada valor daquela coluna é o índice zero-based na lista de valores correspondente). Nenhum campo é omitido. Caso textos excepcionalmente extensos ultrapassem o limite mesmo compactados, a ferramenta retorna RESPONSE_TOO_LARGE e solicita reduzir page_size. A migration de RPC é necessária antes de publicar a Edge Function.

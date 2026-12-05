@@ -9,7 +9,7 @@ import {
   type CommWhatsAppFollowUpVariation,
 } from '../data';
 import type { CommWhatsAppChat } from '../domain/types';
-import { splitWhatsAppMessageSegments } from '../../../../lib/whatsAppMessageSegments';
+import { splitIntoBubbles } from '../../../../lib/whatsAppMessageSegments';
 import { toast } from '../../../../lib/toast';
 
 type CurrentValue<Value> = { current: Value };
@@ -241,7 +241,13 @@ export const useInboxFollowUpComposer = ({
       return;
     }
 
-    const textSegments = splitWhatsAppMessageSegments(followUpDraft);
+    let textSegments: string[];
+    try {
+      textSegments = splitIntoBubbles(followUpDraft);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Texto inválido.');
+      return;
+    }
     if (textSegments.length === 0) {
       return;
     }

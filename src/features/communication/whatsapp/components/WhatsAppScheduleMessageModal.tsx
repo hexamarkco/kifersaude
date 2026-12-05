@@ -1,8 +1,8 @@
 import { WhatsAppInboxDialog } from './WhatsAppInboxDialog';
-import { FieldLabel, Text } from '../../../../design-system';
+import { FieldLabel, Heading, Text } from '../../../../design-system';
 import { FileInput, ActionSurface } from '../../../../design-system';
 import { useState, useMemo, useCallback, useEffect, useRef, type ChangeEvent } from 'react';
-import { Calendar, CalendarClock, Clock, MessageSquare, Plus, Repeat, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeft, Calendar, CalendarClock, Clock, MessageSquare, Plus, Repeat, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
 
 import {
   Button,
@@ -33,6 +33,8 @@ type ScheduleMode = 'single' | 'sequence';
 
 type WhatsAppScheduleMessageModalProps = {
   isOpen: boolean;
+  presentation?: 'modal' | 'page';
+  onEditStateChange?: (state: { dirty: boolean; busy: boolean }) => void;
   onClose: () => void;
   channelId: string;
   chatId?: string | null;
@@ -179,6 +181,8 @@ function getDefaultScheduledAt(): string {
 
 export default function WhatsAppScheduleMessageModal({
   isOpen,
+  presentation = 'modal',
+  onEditStateChange,
   onClose,
   channelId,
   chatId,
@@ -258,6 +262,10 @@ export default function WhatsAppScheduleMessageModal({
   const hasUploadingSequenceAttachment = Object.values(uploadingSequenceStepIds).some(Boolean);
   const hasUploadingAttachment = uploadingAttachment || hasUploadingSequenceAttachment;
   const recipientLabel = contactDisplayName?.trim() || formatCommWhatsAppPhoneLabel(phoneDigits);
+  const draftFingerprint = JSON.stringify({ mode, text, attachment, scheduledAt, recurrence, recurrenceEndsAt, label, cancelOnInboundMessage, sequenceSteps });
+  const initialDraft = useRef(draftFingerprint);
+  const dirty = initialDraft.current !== draftFingerprint;
+  useEffect(() => { onEditStateChange?.({ dirty, busy: submitting || hasUploadingAttachment }); }, [dirty, submitting, hasUploadingAttachment, onEditStateChange]);
 
   useEffect(() => {
     if (!leadId || mode !== 'sequence') {
@@ -475,9 +483,10 @@ export default function WhatsAppScheduleMessageModal({
 
   const handleClose = useCallback(() => {
     if (submitting || submittingRef.current || hasUploadingAttachment) return;
+    if (presentation === 'page' && dirty && !window.confirm('Descartar as alterações não salvas?')) return;
     uploadSessionRef.current += 1;
     onClose();
-  }, [hasUploadingAttachment, onClose, submitting]);
+  }, [hasUploadingAttachment, onClose, submitting, dirty, presentation]);
 
   const handleAttachmentChange = useCallback(async (event: ChangeEvent<HTMLInputElement>) => {
     const [file] = Array.from(event.target.files ?? []);
@@ -558,24 +567,9 @@ export default function WhatsAppScheduleMessageModal({
     }
   }, [submitting, updateSequenceStep, uploadingSequenceStepIds]);
 
-  return (
-    <WhatsAppInboxDialog
-      icon={CalendarClock}
-      panelClassName="whatsapp-inbox-schedule-editor"
-      isOpen={isOpen}
-      onClose={handleClose}
-      title={scheduledSequence ? 'Editar sequência agendada' : scheduledMessage ? 'Editar mensagem agendada' : mode === 'sequence' ? 'Agendar sequência' : 'Agendar mensagem'}
-      description={scheduledSequence
-        ? 'Atualize as etapas, ações ou a programação da sequência.'
-        : scheduledMessage
-          ? 'Atualize o conteúdo ou a programação do envio automático.'
-          : mode === 'sequence'
-            ? 'Configure a primeira data de envio e as etapas seguintes.'
-            : 'Configure quando a mensagem deve ser enviada automaticamente.'}
-      descriptionPlacement="visible"
-      size="wide"
-      footer={(
-        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+  const title = scheduledMessage || scheduledSequence ? 'Editar agendamento' : 'Novo agendamento';
+  const footer = (
+    <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button
             variant="secondary"
             onClick={handleClose}
@@ -591,12 +585,12 @@ export default function WhatsAppScheduleMessageModal({
           >
             {submitting
               ? (scheduledMessage || scheduledSequence ? 'Salvando...' : 'Agendando...')
-              : (scheduledMessage || scheduledSequence ? 'Salvar alterações' : mode === 'sequence' ? 'Agendar sequência' : 'Agendar mensagem')}
+              : (scheduledMessage || scheduledSequence ? 'Salvar alterações' : presentation === 'page' ? 'Agendar' : mode === 'sequence' ? 'Agendar sequência' : 'Agendar mensagem')}
           </Button>
         </div>
-      )}
-    >
-      <div className="space-y-4">
+  );
+  const fields = (
+    <div className="space-y-4">
         <FileInput
           ref={attachmentInputRef}
 
@@ -605,7 +599,7 @@ export default function WhatsAppScheduleMessageModal({
           disabled={submitting || uploadingAttachment}
           onChange={(event) => void handleAttachmentChange(event)}
         />
-        {!scheduledMessage && !scheduledSequence && (
+        {presentation === 'modal' && !scheduledMessage && !scheduledSequence && (
           <SegmentedControl
             items={[
               { id: 'single', label: 'Mensagem única' },
@@ -629,27 +623,14 @@ export default function WhatsAppScheduleMessageModal({
           />
         )}
 
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <div className="min-w-0">
           <div className="min-w-0">
             <FieldLabel htmlFor="whatsapp-schedule-contact" className="mb-1 block text-sm font-medium text-[var(--text-secondary)]">
               Contato
             </FieldLabel>
             <Input id="whatsapp-schedule-contact" value={recipientLabel} readOnly aria-readonly="true" />
           </div>
-          <div className="min-w-0">
-            <FieldLabel htmlFor="whatsapp-schedule-at" className="mb-1 block text-sm font-medium text-[var(--text-secondary)]">
-              <Calendar className="mr-1 inline-block h-4 w-4" />
-              Data e hora do envio
-            </FieldLabel>
-            <DateTimePicker
-              id="whatsapp-schedule-at"
-              type="datetime-local"
-              value={scheduledAt}
-              onChange={(event) => setScheduledAt(event.target.value)}
-              min={formatDateTimeLocal(new Date())}
-              className="w-full"
-            />
-          </div>
+
         </div>
 
         {mode === 'single' ? <div className="whatsapp-inbox-schedule-message-fields">
@@ -661,9 +642,10 @@ export default function WhatsAppScheduleMessageModal({
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Digite a mensagem..."
-            rows={3}
+            rows={presentation === 'page' ? 8 : 3}
             className="w-full"
           />
+          {presentation === 'page' && <Text size="sm" tone="muted">Para enviar mais de um balão, use --- em uma linha separada.</Text>}
           {mediaUrl && (
             <div className="mt-2 flex items-center gap-2 text-sm text-[var(--text-muted)]">
               <span className="inline-block px-2 py-1 bg-[var(--bg-inset)] rounded text-xs">
@@ -695,7 +677,7 @@ export default function WhatsAppScheduleMessageModal({
             {attachment ? 'Substituir anexo' : 'Anexar mídia ou documento'}
           </Button>
           {segmentCount > 1 && (
-            <div className="mt-2 flex items-center gap-2 rounded-lg border border-[var(--brand-primary-border)] bg-[var(--brand-primary-soft)] px-3 py-2">
+            <div className="mt-2 flex items-center gap-2 text-[var(--text-muted)]">
               <MessageSquare className="h-4 w-4 shrink-0 text-[var(--brand-primary)]" />
               <span className="text-sm text-[var(--brand-primary)]">
                 <strong>{segmentCount} mensagens</strong> serão enviadas em sequência
@@ -703,7 +685,7 @@ export default function WhatsAppScheduleMessageModal({
             </div>
           )}
           {segmentCount > 1 && (
-            <div className="mt-2 space-y-1.5">
+            <details className="mt-2"><summary className="cursor-pointer text-sm text-[var(--text-muted)]">Prévia dos balões</summary><div className="mt-2 space-y-1.5">
               {messageSegments.map((segment, index) => (
                 <div
                   key={index}
@@ -712,13 +694,18 @@ export default function WhatsAppScheduleMessageModal({
                   <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[10px] font-bold text-[var(--text-muted)]">
                     {index + 1}
                   </span>
-                  <Text className="min-w-0 flex-1 text-xs leading-5 text-[var(--text-secondary)] line-clamp-2">
+                  <Text className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--text-secondary)]">
                     {segment}
                   </Text>
                 </div>
               ))}
-            </div>
+            </div></details>
           )}
+          {presentation === 'page' && !scheduledMessage && !scheduledSequence && <Button type="button" variant="ghost" size="sm" className="mt-2" disabled={submitting || hasUploadingAttachment} onClick={() => {
+            setMode('sequence');
+            setCancelOnInboundMessage(true);
+            setSequenceSteps([{ id: crypto.randomUUID(), delayHours: 0, text, attachment, reminderId: '', actions: [] }, { id: crypto.randomUUID(), delayHours: 24, text: '', attachment: null, reminderId: '', actions: [] }]);
+          }}><Plus className="kds-control-icon" /> Adicionar outra etapa</Button>}
         </div> : (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
@@ -876,6 +863,21 @@ export default function WhatsAppScheduleMessageModal({
           </div>
         )}
 
+          <div className="min-w-0">
+            <FieldLabel htmlFor="whatsapp-schedule-at" className="mb-1 block text-sm font-medium text-[var(--text-secondary)]">
+              <Calendar className="mr-1 inline-block h-4 w-4" />
+              Data e hora do envio
+            </FieldLabel>
+            <DateTimePicker
+              id="whatsapp-schedule-at"
+              type="datetime-local"
+              value={scheduledAt}
+              onChange={(event) => setScheduledAt(event.target.value)}
+              min={formatDateTimeLocal(new Date())}
+              className="w-full"
+            />
+          </div>
+
         {mode === 'single' ? (
           <details
             className="min-w-0"
@@ -992,6 +994,27 @@ export default function WhatsAppScheduleMessageModal({
         )}
 
       </div>
+  );
+  if (presentation === 'page') {
+    if (!isOpen) return null;
+    return (
+      <section className="whatsapp-scheduled-editor" aria-label={title}>
+        <header className="whatsapp-scheduled-editor-header">
+          <Button variant="ghost" size="sm" onClick={handleClose} disabled={submitting || hasUploadingAttachment}>
+            <ArrowLeft className="kds-control-icon" aria-hidden="true" /> Voltar à lista
+          </Button>
+          <Heading level={2} size="lg">{title}</Heading>
+        </header>
+        <div className="whatsapp-scheduled-editor-body">{fields}</div>
+        <footer className="whatsapp-scheduled-editor-footer">{footer}</footer>
+      </section>
+    );
+  }
+  return (
+    <WhatsAppInboxDialog icon={CalendarClock} panelClassName="whatsapp-inbox-schedule-editor"
+      isOpen={isOpen} onClose={handleClose} title={title} descriptionPlacement="visible"
+      description="Configure o conteúdo e o horário de envio." size="wide" footer={footer}>
+      {fields}
     </WhatsAppInboxDialog>
   );
 }

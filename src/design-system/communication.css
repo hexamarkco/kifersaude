@@ -2606,3 +2606,53 @@ label.whatsapp-inbox-filter-option:is(:hover, :focus-within) { background: var(-
   font-weight: 600;
 }
 .kds-inbox-file-action:hover { background: var(--inbox-bubble-hover); }
+
+/* Agendamentos: lista cronológica unificada e editor na página. */
+.whatsapp-scheduled-workspace--editing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.whatsapp-scheduled-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; }
+.whatsapp-scheduled-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.whatsapp-scheduled-list, .whatsapp-scheduled-day { display: grid; gap: var(--space-3); min-width: 0; }
+.whatsapp-scheduled-day h3 { margin: 0; color: var(--text-muted); font: var(--type-label); text-transform: capitalize; }
+.whatsapp-scheduled-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.whatsapp-scheduled-row { display: flex; align-items: center; min-width: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-surface); }
+.whatsapp-scheduled-row.is-selected { background: var(--brand-primary-soft); border-color: var(--brand-primary-border); }
+.whatsapp-scheduled-row-main { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: center; padding: var(--space-3); flex: 1; min-width: 0; color: var(--text-primary); text-align: left; border: 0; background: transparent; font: inherit; border-radius: var(--radius-control); }
+button.whatsapp-scheduled-row-main { cursor: pointer; }
+button.whatsapp-scheduled-row-main:hover { background: var(--bg-surface-muted); }
+button.whatsapp-scheduled-row-main:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: -2px; }
+.whatsapp-scheduled-time { font: var(--type-label); font-variant-numeric: tabular-nums; }
+.whatsapp-scheduled-contact { display: grid; min-width: 0; gap: var(--space-1); }
+.whatsapp-scheduled-name { font-weight: 600; overflow-wrap: anywhere; }
+.whatsapp-scheduled-summary { color: var(--text-secondary); font: var(--type-record-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whatsapp-scheduled-detail { color: var(--text-muted); font: var(--type-caption); }
+.whatsapp-scheduled-error { color: var(--text-danger, var(--text-primary)); font: var(--type-caption); overflow-wrap: anywhere; }
+.whatsapp-scheduled-row-actions { flex-shrink: 0; padding-right: var(--space-2); }
+.whatsapp-scheduled-row-actions:empty { display: none; }
+.whatsapp-scheduled-chevron { color: var(--text-muted); }
+.whatsapp-scheduled-editor { min-width: 0; border-left: 1px solid var(--border-subtle); display: grid; gap: var(--space-4); padding: var(--space-5); }
+.whatsapp-scheduled-editor-header { display: grid; gap: var(--space-2); justify-items: start; }
+.whatsapp-scheduled-editor-header h2 { margin: 0; color: var(--text-primary); font-size: 1.25rem; font-weight: 600; }
+.whatsapp-scheduled-editor-body { min-width: 0; }
+.whatsapp-scheduled-editor .whatsapp-inbox-schedule-message-fields { padding: 0; border: 0; background: transparent; }
+.whatsapp-scheduled-editor-footer { padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
+@container whatsapp-scheduled (max-width: 56rem) {
+  .whatsapp-scheduled-workspace--editing { grid-template-columns: minmax(0, 1fr); }
+  .whatsapp-scheduled-workspace--editing > .whatsapp-scheduled-view { display: none; }
+  .whatsapp-scheduled-editor { border-left: 0; }
+}
+@container whatsapp-scheduled (max-width: 32rem) {
+  .whatsapp-scheduled-row-main { grid-template-columns: 3rem minmax(0, 1fr) auto; gap: var(--space-2); }
+  .whatsapp-scheduled-status { grid-column: 2; grid-row: 2; justify-self: start; }
+  .whatsapp-scheduled-chevron { grid-column: 3; grid-row: 1; }
+  .whatsapp-scheduled-editor { padding: var(--space-3); }
+}
+@media (max-width: 767px) {
+  .whatsapp-scheduled-workspace--editing { grid-template-columns: minmax(0, 1fr); }
+  .whatsapp-scheduled-workspace--editing > .whatsapp-scheduled-view { display: none; }
+}
+
+.whatsapp-scheduled-workspace--editing .whatsapp-scheduled-row-main { grid-template-columns: 3rem minmax(0, 1fr) auto; gap: var(--space-2); }
+.whatsapp-scheduled-workspace--editing .whatsapp-scheduled-status { grid-column: 2; grid-row: 2; justify-self: start; }
+.whatsapp-scheduled-workspace--editing .whatsapp-scheduled-chevron { grid-column: 3; grid-row: 1; }
+.whatsapp-scheduled-editor-footer { position: sticky; bottom: 0; background: var(--bg-surface); z-index: 1; padding-bottom: var(--space-2); }
+.whatsapp-scheduled-row.is-selected button.whatsapp-scheduled-row-main:hover { background: transparent; }

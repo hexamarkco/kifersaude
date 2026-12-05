@@ -28,7 +28,11 @@ test('renderiza sem sessão, com canais reais, texto final e seções acessívei
   assert.ok(view.container.textContent?.includes(siteConfig.cnpj));
   assert.ok(view.container.querySelector(`a[href="mailto:${siteConfig.email}"]`));
   assert.ok(view.container.querySelector('footer a[href="/politica-de-privacidade"]'));
-  assert.equal(view.container.querySelector('time')?.getAttribute('dateTime'), '2026-10-23');
+  assert.equal(view.container.querySelector('time')?.getAttribute('dateTime'), '2026-12-04');
+  const metaSection = view.container.querySelector('#meta');
+  assert.match(metaSection?.textContent ?? '', /identificador que a Meta gerou para o seu cadastro/);
+  assert.match(metaSection?.textContent ?? '', /autorização para esse compartilhamento é opcional e separada do pedido de cotação/);
+  assert.ok(metaSection?.querySelector('a[href="#contato"]'));
   assert.equal(view.container.querySelector('form'), null);
   view.unmount();
 });

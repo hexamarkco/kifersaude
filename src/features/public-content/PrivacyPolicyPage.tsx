@@ -59,7 +59,7 @@ export default function PrivacyPolicyPage() {
             <Text className="eyebrow">Transparência e cuidado</Text>
             <Heading family="display" level={1} id="politica-titulo">Política de Privacidade</Heading>
             <Text className="lead">Entenda como a Kifer Saúde coleta, utiliza e protege seus dados pessoais.</Text>
-            <Text className="privacy-updated">Última atualização: <time dateTime="2026-10-23">23 de outubro de 2026</time>.</Text>
+            <Text className="privacy-updated">Última atualização: <time dateTime="2026-12-04">4 de dezembro de 2026</time>.</Text>
           </header>
           <div className="privacy-layout wrap">
             <nav className="privacy-index privacy-index-desktop" aria-label="Nesta página">
@@ -103,6 +103,8 @@ export default function PrivacyPolicyPage() {
               </Section>
               <Section id="meta">
                 <Text>Você pode solicitar cotação por formulários de anúncios no Facebook ou Instagram. Os dados que você envia podem ser recebidos pela Kifer Saúde para responder à solicitação e acompanhar o atendimento, conforme as finalidades desta política.</Text>
+                <Text><strong>Medição de anúncios:</strong> se você autorizar no formulário, a Kifer Saúde poderá enviar à Meta, pela API de Conversões, o identificador que a Meta gerou para o seu cadastro, a etapa comercial e o horário em que ela ocorreu. O envio se limita ao recebimento do cadastro e ao envio da cotação, além das informações técnicas necessárias à integração. Com esse identificador, a Meta associa o andamento ao anúncio que gerou o cadastro para medir o desempenho e melhorar a entrega das nossas campanhas.</Text>
+                <Text><strong>Sua escolha:</strong> a autorização para esse compartilhamento é opcional e separada do pedido de cotação. Você recebe o mesmo atendimento se optar por recusar. Para retirar a autorização e interromper os próximos envios, entre em contato pelos <TextLink href="#contato" className="underline underline-offset-4">canais de privacidade da Kifer Saúde</TextLink>. O compartilhamento se aplica apenas aos cadastros com autorização registrada para essa finalidade.</Text>
                 <Text>O tratamento realizado pela Meta em suas plataformas também segue a <TextLink href="https://www.facebook.com/privacy/policy/" className="underline underline-offset-4">Política de Privacidade da Meta</TextLink>. O envio à Kifer não significa exclusão automática dos dados na plataforma.</Text>
               </Section>
               <Section id="compartilhamento">

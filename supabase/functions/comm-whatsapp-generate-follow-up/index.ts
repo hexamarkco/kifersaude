@@ -1,3 +1,4 @@
+import { splitIntoBubbles } from '../_shared/outgoing-bubbles.ts';
 ﻿import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { authorizeDashboardUser } from '../_shared/dashboard-auth.ts';
 import { resolveMcpServiceActor } from '../_shared/mcp-internal-actor.ts';
@@ -1321,10 +1322,10 @@ Deno.serve(async (req: Request) => {
         edgeFunction: 'comm-whatsapp-generate-follow-up',
       });
 
-      const responseText = normalizeGreetingForTemporalFacts(
+      const responseText = splitIntoBubbles(normalizeGreetingForTemporalFacts(
         sanitizeGeneratedText(result.text.trim()),
         temporalFacts,
-      );
+      )).join('\n---\n');
 
       return new Response(
         JSON.stringify({
@@ -1461,7 +1462,7 @@ Deno.serve(async (req: Request) => {
         ? buildWaitAiContext(parsedOutput.reasonCode, parsedOutput.suggestedDate)
         : null;
     const responseText = parsedOutput.kind === 'send' && !waitAiContext
-      ? normalizeGreetingForTemporalFacts(parsedOutput.text, temporalFacts)
+      ? splitIntoBubbles(normalizeGreetingForTemporalFacts(parsedOutput.text, temporalFacts)).join('\n---\n')
       : null;
     const finalValidation = responseText
       ? validateFollowUpStructuralOutput(responseText)

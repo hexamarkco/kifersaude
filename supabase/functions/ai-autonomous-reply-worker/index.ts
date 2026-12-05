@@ -1,3 +1,4 @@
+import { splitIntoBubbles } from '../_shared/outgoing-bubbles.ts';
 import { createWhatsAppDispatch, dispatchWhatsAppText, isWhatsAppDispatchPaused, readWhatsAppTransport } from '../_shared/comm-whatsapp/transport.ts';
 import { getAutonomousFailureAction, getAutonomousRetryDelayMs } from '../_shared/ai-autonomous-reply-failure.ts';
 import { getAiProviderFailure } from '../_shared/ai-provider-http.ts';
@@ -769,7 +770,8 @@ Deno.serve(async (req: Request) => {
             supabaseAdmin, chatId: chat.id, leadId, eventType, correlationId, decision,
           }),
         });
-        const { messages, handoffCode } = turn;
+        const { handoffCode } = turn;
+        const messages = turn.messages.flatMap((message) => splitIntoBubbles(message));
         const savedMemory = await callAutonomousRpc(supabaseAdmin, 'save_ai_autonomous_turn_memory', {
           p_chat_id: chat.id, p_lead_id: leadId, p_job_id: job.id,
           p_source_message_id: promptInboundMessageId, p_state: turn.memory,

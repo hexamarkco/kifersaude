@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { splitIntoBubbles, previewOutgoingBubbles } from '../outgoing-bubbles';
 
 describe('outgoing WhatsApp bubbles', () => {
-  it.each([
+  it.each<[string, string[]]>([
     ['a', ['a']],
     ['a\n---\nb\n---\nc', ['a', 'b', 'c']],
     [' a \n \t--- \t\n b ', ['a', 'b']],

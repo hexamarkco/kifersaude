@@ -1,37 +1,50 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-
-import { Button, Table, TableBody, TableHead, TableHeader, TableRow, Text } from '../../../../design-system';
+import { Button, Text } from '../../../../design-system';
 
 const PAGE_SIZE = 10;
 
 type ScheduledItemsSectionProps<T> = {
   title: string;
-  contentLabel: string;
-  dateLabel: string;
   items: readonly T[];
+  getDate: (item: T) => string;
   renderItem: (item: T) => ReactNode;
 };
 
-export default function ScheduledItemsSection<T>({ title, contentLabel, dateLabel, items, renderItem }: ScheduledItemsSectionProps<T>) {
+function dateLabel(value: string) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return 'Data indisponível';
+  const today = new Date();
+  const tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+  const formatted = date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  if (date.toDateString() === today.toDateString()) return `Hoje · ${formatted}`;
+  if (date.toDateString() === tomorrow.toDateString()) return `Amanhã · ${formatted}`;
+  return date.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+export default function ScheduledItemsSection<T>({ title, items, getDate, renderItem }: ScheduledItemsSectionProps<T>) {
   const [requestedPage, setPage] = useState(1);
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const page = Math.min(requestedPage, pageCount);
   const start = (page - 1) * PAGE_SIZE;
   const end = Math.min(start + PAGE_SIZE, items.length);
+  const groups = new Map<string, T[]>();
+  for (const item of items.slice(start, end)) {
+    const day = dateLabel(getDate(item));
+    const group = groups.get(day) ?? [];
+    group.push(item);
+    groups.set(day, group);
+  }
 
   return (
-    <section className="whatsapp-inbox-scheduled-section" aria-label={title}>
-      <Table aria-label={title} className="whatsapp-inbox-scheduled-table" columnWidths={['23%', '32%', '20%', '12%', '13%']}>
-        <TableHeader><TableRow>
-          <TableHead>Contato</TableHead>
-          <TableHead>{contentLabel}</TableHead>
-          <TableHead>{dateLabel}</TableHead>
-          <TableHead>Situação</TableHead>
-          <TableHead align="right">Ações</TableHead>
-        </TableRow></TableHeader>
-        <TableBody>{items.slice(start, end).map(renderItem)}</TableBody>
-      </Table>
+    <section className="whatsapp-scheduled-list" aria-label={title}>
+      {Array.from(groups, ([day, group]) => (
+        <section key={day} className="whatsapp-scheduled-day" aria-label={day}>
+          <h3>{day}</h3>
+          <ul className="whatsapp-scheduled-rows">{group.map(renderItem)}</ul>
+        </section>
+      ))}
       <footer className="whatsapp-scheduled-list-footer">
         <Text size="sm" tone="muted" aria-live="polite">{start + 1}–{end} de {items.length}</Text>
         {pageCount > 1 && (

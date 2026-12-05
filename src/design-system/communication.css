@@ -2618,7 +2618,18 @@ label.whatsapp-inbox-filter-option:is(:hover, :focus-within) { background: var(-
 .whatsapp-scheduled-row.is-selected { background: var(--brand-primary-soft); border-color: var(--brand-primary-border); }
 .whatsapp-scheduled-row-main { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: center; padding: var(--space-3); flex: 1; min-width: 0; color: var(--text-primary); text-align: left; border: 0; background: transparent; font: inherit; border-radius: var(--radius-control); }
 button.whatsapp-scheduled-row-main { cursor: pointer; }
-button.whatsapp-scheduled-row-main:hover { background: var(--bg-surface-muted); }
+/* The row owns the hover surface, including its independent action area. */
+@media (hover: hover) {
+  .whatsapp-scheduled-row:not(.is-selected):has(button.whatsapp-scheduled-row-main:hover) {
+    background: var(--bg-hover, var(--bg-surface-muted));
+  }
+}
+.whatsapp-scheduled-row .whatsapp-scheduled-row-main.kds-action-surface,
+.whatsapp-scheduled-row .whatsapp-scheduled-row-main.kds-action-surface:hover {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
 button.whatsapp-scheduled-row-main:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: -2px; }
 .whatsapp-scheduled-time { font: var(--type-label); font-variant-numeric: tabular-nums; }
 .whatsapp-scheduled-contact { display: grid; min-width: 0; gap: var(--space-1); }
@@ -2655,4 +2666,3 @@ button.whatsapp-scheduled-row-main:focus-visible { outline: 2px solid var(--bran
 .whatsapp-scheduled-workspace--editing .whatsapp-scheduled-status { grid-column: 2; grid-row: 2; justify-self: start; }
 .whatsapp-scheduled-workspace--editing .whatsapp-scheduled-chevron { grid-column: 3; grid-row: 1; }
 .whatsapp-scheduled-editor-footer { position: sticky; bottom: 0; background: var(--bg-surface); z-index: 1; padding-bottom: var(--space-2); }
-.whatsapp-scheduled-row.is-selected button.whatsapp-scheduled-row-main:hover { background: transparent; }

@@ -10,6 +10,8 @@ if (styleChecks.error) throw styleChecks.error;
 if (styleChecks.status !== 0) process.exit(styleChecks.status ?? 1);
 const child = spawn(process.execPath, [resolve('node_modules/vitest/vitest.mjs'), 'run',
   'supabase/functions/_shared/__tests__/autonomous-v2.test.ts',
+  'supabase/functions/_shared/__tests__/autonomous-v2-adult-participation.test.ts',
+  'supabase/functions/_shared/__tests__/autonomous-v2-2026-11-17-regressions.test.ts',
   'supabase/functions/_shared/__tests__/autonomous-v2-clarification.test.ts',
   'supabase/functions/_shared/__tests__/autonomous-v2-style.test.ts',
   'supabase/functions/_shared/__tests__/autonomous-v2-message-grouping.test.ts',

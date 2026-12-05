@@ -1,4 +1,4 @@
-const MAX_TEXT_RESPONSE_LENGTH = 40_000;
+export const MAX_TEXT_RESPONSE_LENGTH = 40_000;
 const SENSITIVE_KEY = /(?:^|_)(?:access_?token|api_?key|secret|password|credential|authorization|bearer|webhook_?secret|service_?role|private_?key|refresh_?token)(?:$|_)/i;
 
 const sanitize = (value: unknown): unknown => {

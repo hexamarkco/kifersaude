@@ -110,7 +110,7 @@ Este arquivo registra regras que não são evidentes pela estrutura de pastas. A
 - Cada linha de `ai_call_attempts` registra `requested_reasoning_effort` e `applied_reasoning_effort`; o segundo representa o parâmetro do último payload HTTP realmente tentado e não pode ser inferido apenas da configuração exibida na UI.
 - Features desativadas no catálogo são legadas e não podem ser reativadas por configuração residual.
 - `sandbox.chat` foi aposentada: chat interativo usa `autonomous.reply`; `sandbox.scenario` fica restrita a lead simulado e juiz.
-- Menor de 12 anos não é cotado sozinho: adulto é titular e criança dependente, com mensalidade para ambos.
+- Menor de 12 anos precisa entrar como dependente de um adulto titular, com mensalidade para ambos. Se nenhum adulto foi incluído, a V2 explica a condição e pergunta se o interlocutor gostaria de entrar junto. O aceite inclui o adulto indicado, preserva os dados da criança e segue com idade do adulto, residência e CNPJ/MEI conforme as pendências. A recusa explícita ao convite encerra com cordialidade e move o lead para `Perdido`. Dúvida ou falta de resposta não equivale a recusa.
 - Antes da primeira resposta autônoma, `Contato Inicial` muda condicionalmente para `Atendimento`; nunca regredir outro status.
 - A resposta autônoma só pode ser enviada se a última inbound ainda for a mesma que embasou o prompt. Nova mensagem durante a geração cancela a resposta obsoleta; o job pendente responde ao turno completo após o debounce.
 - Quando a IA confirma que vai preparar/enviar a cotação após coletar a qualificação, o chat faz handoff para atendimento manual e o lead vai para `Aguardando cotação`. A tag técnica é o caminho normal; a confirmação explícita é uma proteção contra sua omissão pelo modelo.

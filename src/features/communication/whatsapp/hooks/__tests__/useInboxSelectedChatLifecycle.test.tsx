@@ -39,8 +39,6 @@ const createOptions = ({ selectedChatId = 'chat-1', leadDrawerOpen = true }: {
     setRetryPendingMessage: (value) => calls.push(`retry-message:${String(value)}`),
     setStatusReminderLead: (value) => calls.push(`status-reminder:${String(value)}`),
     setStatusReminderPromptMessage: (value) => calls.push(`status-reminder-prompt:${String(value)}`),
-    setScheduleMessageModalOpen: (value) => calls.push(`schedule-modal:${String(value)}`),
-    setScheduledMessagesPanelOpen: (value) => calls.push(`scheduled-panel:${String(value)}`),
     setChatFilesOpen: (value) => calls.push(`chat-files:${String(value)}`),
     setMediaDrawerOpen: (value) => calls.push(`media-drawer:${String(value)}`),
     setLeadSearchQuery: (value) => calls.push(`lead-search:${value}`),
@@ -67,8 +65,6 @@ test('isola ações visuais da conversa ativa e invalida mutações ao trocar de
     'retry-message:null',
     'status-reminder:null',
     'status-reminder-prompt:null',
-    'schedule-modal:false',
-    'scheduled-panel:false',
     'chat-files:false',
     'media-drawer:false',
     'lead-search:',
@@ -81,7 +77,7 @@ test('isola ações visuais da conversa ativa e invalida mutações ao trocar de
   act(() => mountedControls.selectChat('chat-2'));
   assert.equal(context.refs.selectedChatIdRef.current, 'chat-2');
   assert.equal(context.refs.leadMutationRequestIdRef.current, 13);
-  assert.deepEqual(context.calls.slice(14), context.calls.slice(0, 14));
+  assert.deepEqual(context.calls.slice(12), context.calls.slice(0, 12));
 
   view.unmount();
 });

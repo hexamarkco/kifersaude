@@ -611,7 +611,7 @@ export default function Layout({
       theme={themeMode}
       workspace
       onThemeChange={changeThemeMode}
-      className={`kifer-panel-theme kds-app-shell terracota-shell relative isolate flex h-[100dvh] overflow-hidden ${activeTab === 'whatsapp-inbox' ? 'is-whatsapp-inbox-active' : ''}`}
+      className={`kifer-panel-theme kds-app-shell terracota-shell relative isolate flex h-[100dvh] overflow-hidden ${activeTab === 'whatsapp-inbox' && useFullBleedContent ? 'is-whatsapp-inbox-active' : ''}`}
     >
       {isMobileMenuOpen && (
         <ActionSurface variant="plain" padding="none"

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { act, useState } from 'react';
 import { render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
@@ -30,7 +31,14 @@ vi.mock('../../data', () => ({
   formatCommWhatsAppPhoneLabel: (value: string) => value,
 }));
 
-import WhatsAppScheduledMessagesPanel from '../WhatsAppScheduledMessagesPanel';
+import WhatsAppScheduledMessagesScreen from '../WhatsAppScheduledMessagesScreen';
+
+function getViewControl(role: 'tab' | 'radio', label: string) {
+  const control = Array.from(document.querySelectorAll<HTMLButtonElement>(`[role="${role}"]`))
+    .find((button) => button.textContent?.includes(label));
+  assert.ok(control);
+  return control;
+}
 
 const sequence = {
   id: 'sequence-old',
@@ -73,62 +81,46 @@ function createDeferred<T>() {
   return { promise, resolve, reject };
 }
 
-test('seções recolhem e paginam independentemente, com busca em todas as páginas', async () => {
+test('mostra uma lista por aba e busca além da primeira página', async () => {
   configureSuccessfulCounts();
-  mocks.listScheduledSequences.mockResolvedValue(Array.from({ length: 7 }, (_, index) => ({
+  mocks.listScheduledSequences.mockResolvedValue(Array.from({ length: 12 }, (_, index) => ({
     ...sequence, id: `sequence-${index}`, label: `Sequência ${index}`,
   })));
-  mocks.listScheduledMessages.mockResolvedValue(Array.from({ length: 7 }, (_, index) => ({
+  mocks.listScheduledMessages.mockResolvedValue(Array.from({ length: 12 }, (_, index) => ({
     ...sequence, id: `message-${index}`, label: `Normal ${index}`,
     message_type: 'text', text_content: `Texto ${index}`, recurrence: 'none',
   })));
 
-  const view = render(<WhatsAppScheduledMessagesPanel channelId="channel-1" isOpen onClose={() => undefined} />);
-  await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  const view = render(<MemoryRouter><WhatsAppScheduledMessagesScreen /></MemoryRouter>);
+  await act(async () => { await Promise.resolve(); });
 
-  const getSection = (title: string) => {
-    const section = document.querySelector<HTMLElement>(`section[aria-label="${title}"]`);
-    assert.ok(section);
-    return section;
-  };
-  const sequences = getSection('Sequências');
-  const messages = getSection('Mensagens');
-  assert.ok(sequences.querySelector('table.kds-table'), 'sequências devem usar a tabela do design system');
-  assert.ok(sequences.querySelector('.kds-badge'), 'status das sequências deve usar o badge do design system');
-  assert.ok(messages.querySelector('table.kds-table'), 'mensagens devem usar a tabela do design system');
-  assert.ok(messages.querySelector('.kds-badge'), 'status das mensagens deve usar o badge do design system');
-  const click = (element: HTMLElement | null) => {
-    assert.ok(element);
-    act(() => element.click());
-  };
-  const rowCount = (section: HTMLElement, pattern: RegExp) => Array.from(section.querySelectorAll('p')).filter((element) => pattern.test(element.textContent ?? '')).length;
-  assert.equal(rowCount(sequences, /^Sequência \d$/), 5);
-  assert.equal(rowCount(messages, /^Normal \d$/), 5);
-  click(sequences.querySelector<HTMLButtonElement>('button[aria-label="Próxima página de Sequências"]'));
-  assert.equal(rowCount(sequences, /^Sequência \d$/), 2);
-  assert.equal(rowCount(messages, /^Normal \d$/), 5);
-  assert.equal(sequences.querySelector<HTMLButtonElement>('button[aria-label="Próxima página de Sequências"]')?.disabled, true);
+  assert.ok(view.container.querySelector('h1'));
+  assert.equal(view.container.querySelector('[role="dialog"]'), null);
+  assert.equal(view.container.querySelectorAll('table').length, 1);
+  assert.ok(view.container.querySelector('table[aria-label="Mensagens"] .kds-badge'));
+  assert.equal(view.container.querySelectorAll('tbody tr').length, 10);
+  act(() => getViewControl('tab', 'Sequências').click());
+  assert.equal(view.container.querySelector('table[aria-label="Mensagens"]'), null);
+  assert.ok(view.container.querySelector('table[aria-label="Sequências"] .kds-badge'));
+  const next = view.container.querySelector<HTMLButtonElement>('button[aria-label="Próxima página de Sequências"]');
+  assert.ok(next);
+  act(() => next.click());
+  assert.equal(view.container.querySelectorAll('tbody tr').length, 2);
 
-  click(sequences.querySelector('button[aria-expanded]'));
-  assert.equal(sequences.querySelector<HTMLElement>('div[id]')?.hidden, true);
-  assert.equal(messages.querySelector<HTMLElement>('div[id]')?.hidden, false);
-  click(sequences.querySelector('button[aria-expanded]'));
-  assert.match(sequences.querySelector('nav')?.textContent ?? '', /Página 2 de 2/);
-
+  act(() => getViewControl('tab', 'Mensagens').click());
+  assert.equal(view.container.querySelectorAll('tbody tr').length, 10);
   const search = document.querySelector<HTMLInputElement>('#scheduled-messages-search');
   assert.ok(search);
   act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'Normal 6');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'Normal 11');
     search.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  assert.match(getSection('Mensagens').textContent ?? '', /Normal 6/);
-  assert.equal(getSection('Mensagens').querySelector('nav'), null);
-  click(Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'Limpar') ?? null);
-  assert.match(getSection('Mensagens').querySelector('nav')?.textContent ?? '', /Página 1 de 2/);
+  assert.match(view.container.querySelector('tbody')?.textContent ?? '', /Normal 11/);
+  assert.equal(view.container.querySelectorAll('tbody tr').length, 1);
+  const clear = Array.from(view.container.querySelectorAll('button')).find((button) => button.textContent === 'Limpar filtros');
+  assert.ok(clear);
+  act(() => clear.click());
+  assert.equal(view.container.querySelectorAll('tbody tr').length, 10);
   view.unmount();
 });
 
@@ -140,26 +132,26 @@ test('permite abrir o histórico quando não há próximos agendamentos e sair d
     .mockReturnValueOnce(Promise.resolve([{ ...sequence, status: 'cancelled', label: 'Sequência do histórico' }]))
     .mockReturnValueOnce(Promise.resolve([]));
 
-  const view = render(<WhatsAppScheduledMessagesPanel channelId="channel-1" isOpen onClose={() => undefined} />);
+  const view = render(<MemoryRouter><WhatsAppScheduledMessagesScreen /></MemoryRouter>);
   await act(async () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
   });
-  assert.match(document.body.textContent ?? '', /Nenhum agendamento nesta aba/);
+  assert.match(document.body.textContent ?? '', /Nenhuma (mensagem|sequência) nesta situação/);
   assert.ok(document.querySelector('.kds-empty'), 'estado vazio deve usar o componente do design system');
   const selectTab = async (label: string) => {
-    const tab = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((element) => element.textContent?.includes(label));
-    assert.ok(tab);
+    const tab = getViewControl('radio', label);
     await act(async () => {
       tab.click();
     });
   };
+  act(() => getViewControl('tab', 'Sequências').click());
   await selectTab('Histórico');
   assert.match(document.body.textContent ?? '', /Sequência do histórico/);
   await selectTab('Atenção');
-  assert.match(document.body.textContent ?? '', /Nenhum agendamento nesta aba/);
-  assert.equal(document.querySelectorAll('[role="tab"]').length, 4);
+  assert.match(document.body.textContent ?? '', /Nenhuma (mensagem|sequência) nesta situação/);
+  assert.equal(document.querySelectorAll('[role="radio"]').length, 4);
   view.unmount();
 });
 
@@ -182,12 +174,7 @@ test('descarta sequências antigas quando uma nova carga parcial falha', async (
     updateChatId = setChatId;
 
     return (
-      <WhatsAppScheduledMessagesPanel
-        channelId="channel-1"
-        chatId={chatId}
-        isOpen
-        onClose={() => undefined}
-      />
+      <MemoryRouter><WhatsAppScheduledMessagesScreen chatId={chatId} /></MemoryRouter>
     );
   }
 
@@ -200,6 +187,7 @@ test('descarta sequências antigas quando uma nova carga parcial falha', async (
     await Promise.resolve();
     await Promise.resolve();
   });
+  act(() => getViewControl('tab', 'Sequências').click());
   assert.match(document.body.textContent ?? '', /Sequência antiga/);
 
   await act(async () => {
@@ -212,9 +200,10 @@ test('descarta sequências antigas quando uma nova carga parcial falha', async (
   });
 
   assert.doesNotMatch(document.body.textContent ?? '', /Sequência antiga/);
-  assert.match(document.body.textContent ?? '', /0 mensagem\(ns\) e 0 sequência\(s\)/);
-  assert.match(document.body.textContent ?? '', /Alguns agendamentos não puderam ser carregados/);
-  assert.match(document.body.textContent ?? '', /Uma parte da consulta falhou/);
+  assert.match(document.body.textContent ?? '', /Não foi possível carregar as sequências/);
+  assert.doesNotMatch(document.body.textContent ?? '', /Nenhuma sequência nesta situação/);
+  act(() => getViewControl('tab', 'Mensagens').click());
+  assert.match(document.body.textContent ?? '', /Nenhuma mensagem nesta situação/);
   view.unmount();
 });
 
@@ -224,12 +213,7 @@ test('não apresenta falha de carregamento como se não houvesse agendamentos', 
   mocks.listScheduledSequences.mockReturnValueOnce(Promise.reject(new Error('falha temporária')));
 
   const view = render(
-    <WhatsAppScheduledMessagesPanel
-      channelId="channel-1"
-      chatId="chat-1"
-      isOpen
-      onClose={() => undefined}
-    />,
+    <MemoryRouter><WhatsAppScheduledMessagesScreen chatId="chat-1" /></MemoryRouter>,
   );
 
   assert.match(document.querySelector('[role="status"]')?.textContent ?? '', /Carregando agendamentos/);
@@ -240,9 +224,8 @@ test('não apresenta falha de carregamento como se não houvesse agendamentos', 
     await Promise.resolve();
   });
 
-  assert.match(document.body.textContent ?? '', /Dados indisponíveis — tente novamente/);
-  assert.match(document.body.textContent ?? '', /Não foi possível carregar os agendamentos/);
-  assert.doesNotMatch(document.body.textContent ?? '', /0 mensagem\(ns\) e 0 sequência\(s\)$/);
+  assert.match(document.body.textContent ?? '', /Não foi possível carregar as mensagens/);
+  assert.doesNotMatch(document.body.textContent ?? '', /Nenhuma mensagem nesta situação/);
   view.unmount();
 });
 
@@ -260,11 +243,7 @@ test('informa quando as contagens das abas falham mesmo sem agendamentos listado
     .mockReturnValueOnce(Promise.reject(new Error('contagem indisponível')));
 
   const view = render(
-    <WhatsAppScheduledMessagesPanel
-      channelId="channel-1"
-      isOpen
-      onClose={() => undefined}
-    />,
+    <MemoryRouter><WhatsAppScheduledMessagesScreen /></MemoryRouter>,
   );
 
   await act(async () => {
@@ -273,7 +252,7 @@ test('informa quando as contagens das abas falham mesmo sem agendamentos listado
     await Promise.resolve();
   });
 
-  assert.match(document.body.textContent ?? '', /Os totais das abas estão incompletos/);
-  assert.match(document.body.textContent ?? '', /Nenhum agendamento nesta aba/);
+  assert.match(document.body.textContent ?? '', /Os totais por situação estão indisponíveis/);
+  assert.match(document.body.textContent ?? '', /Nenhuma (mensagem|sequência) nesta situação/);
   view.unmount();
 });

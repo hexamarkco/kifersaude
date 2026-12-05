@@ -1511,18 +1511,68 @@
 label.whatsapp-inbox-filter-option { cursor: pointer; }
 label.whatsapp-inbox-filter-option:is(:hover, :focus-within) { background: var(--bg-hover); }
 
-/* Scheduled messages keep the filters and records within the same scrolling area. */
-.painel-theme.kifer-ds .kds-dialog.whatsapp-inbox-scheduled-panel { max-width: min(65rem, calc(100vw - 3rem)); }
-.painel-theme.kifer-ds .kds-dialog.whatsapp-inbox-scheduled-panel.is-contact { max-width: min(55rem, calc(100vw - 3rem)); }
-.whatsapp-inbox-scheduled-body { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; align-content: start; gap: var(--space-4); }
-.whatsapp-inbox-schedule-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
-.whatsapp-inbox-scheduled-create { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.whatsapp-inbox-scheduled-create > p { color: var(--text-muted); font: var(--type-body-sm); }
-.whatsapp-inbox-scheduled-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, 11rem) minmax(9rem, 11rem) auto; gap: var(--space-3); align-items: end; }
-.whatsapp-inbox-scheduled-collection nav { padding: var(--space-3); }
-.whatsapp-inbox-scheduled-section .kds-table-wrapper { border: 0; border-radius: 0; }
-.whatsapp-inbox-scheduled-section { border: 1px solid var(--border-subtle); border-radius: var(--radius-panel); min-width: 0; }
+/* WhatsApp schedules workspace */
+.whatsapp-scheduled-workspace {
+  container: whatsapp-scheduled / inline-size;
+  min-width: 0;
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-panel);
+  background: var(--bg-surface);
+}
+.whatsapp-scheduled-type-tabs { padding-inline: var(--space-5); border-bottom: var(--border-width) solid var(--border-subtle); }
+.whatsapp-scheduled-view { min-width: 0; }
+.whatsapp-scheduled-toolbar {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-bottom: var(--border-width) solid var(--border-subtle);
+}
+.whatsapp-scheduled-status-filters { display: flex; flex-wrap: wrap; }
+.whatsapp-inbox-scheduled-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(9rem, 11rem)) auto;
+  gap: var(--space-3);
+  align-items: end;
+}
+.whatsapp-inbox-scheduled-filters > div { min-width: 0; }
+.whatsapp-scheduled-results { display: grid; min-width: 0; gap: var(--space-4); padding: var(--space-5); }
+.whatsapp-inbox-scheduled-section { border: var(--border-width) solid var(--border-subtle); border-radius: var(--radius-panel); min-width: 0; }
+.whatsapp-inbox-scheduled-section .kds-table-wrapper { border: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
 .whatsapp-inbox-scheduled-text { overflow-wrap: anywhere; }
+.whatsapp-scheduled-list-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-top: var(--border-width) solid var(--border-subtle);
+  padding: var(--space-3);
+}
+@container whatsapp-scheduled (max-width: 44rem) {
+  .whatsapp-inbox-scheduled-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .whatsapp-inbox-scheduled-filters > :first-child { grid-column: 1 / -1; }
+  .whatsapp-inbox-scheduled-filters > button { justify-self: start; }
+  .whatsapp-inbox-scheduled-table,
+  .whatsapp-inbox-scheduled-table .kds-table-body { display: block; }
+  .whatsapp-inbox-scheduled-table :is(colgroup, .kds-table-header) { display: none; }
+  .whatsapp-inbox-scheduled-table .kds-table-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2); padding: var(--space-3);
+  }
+  .whatsapp-inbox-scheduled-table .kds-table-row + .kds-table-row { border-top: var(--border-width) solid var(--border-subtle); }
+  .painel-theme.kifer-ds .whatsapp-inbox-scheduled-table .kds-table-cell {
+    display: block; min-height: 0; border: 0; padding: 0; overflow-wrap: anywhere; word-break: normal;
+  }
+  .whatsapp-inbox-scheduled-table .kds-table-cell:nth-child(2) { grid-area: 2 / 1 / 3 / -1; }
+  .whatsapp-inbox-scheduled-table .kds-table-cell:nth-child(4) { grid-area: 1 / 2; }
+}
+@container whatsapp-scheduled (max-width: 28rem) {
+  .whatsapp-scheduled-type-tabs { padding-inline: var(--space-3); }
+  .whatsapp-scheduled-toolbar, .whatsapp-scheduled-results { padding: var(--space-3); }
+}
+@media (max-width: 767px) {
+  .painel-theme .whatsapp-scheduled-page .kds-page-actions { justify-content: flex-start; }
+}
 .whatsapp-inbox-schedule-message-fields { padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-panel); background: var(--bg-surface-muted); }
 
 /* Media library: a single tab rail and content grouped by date. */
@@ -1621,19 +1671,6 @@ label.whatsapp-inbox-filter-option:is(:hover, :focus-within) { background: var(-
 .painel-theme.kifer-ds .comm-whatsapp-chat-files-filter .kds-tab { flex: none; }
 @media (max-width: 800px) {
   .whatsapp-inbox-report-columns { grid-template-columns: minmax(0, 1fr); }
-  .whatsapp-inbox-scheduled-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .whatsapp-inbox-scheduled-filters > :first-child { grid-column: 1 / -1; }
-  .whatsapp-inbox-scheduled-table,
-  .whatsapp-inbox-scheduled-table .kds-table-body { display: block; }
-  .whatsapp-inbox-scheduled-table :is(colgroup, .kds-table-header) { display: none; }
-  .whatsapp-inbox-scheduled-table .kds-table-row {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-2); padding: var(--space-3);
-  }
-  .whatsapp-inbox-scheduled-table .kds-table-row + .kds-table-row { border-top: 1px solid var(--border-subtle); }
-  .painel-theme.kifer-ds .whatsapp-inbox-scheduled-table .kds-table-cell { display: block; min-height: 0; border: 0; padding: 0; overflow-wrap: anywhere; word-break: normal; }
-  .whatsapp-inbox-scheduled-table .kds-table-cell:nth-child(2) { grid-area: 2 / 1 / 3 / -1; }
-  .whatsapp-inbox-scheduled-table .kds-table-cell:nth-child(4) { grid-area: 1 / 2; }
   .whatsapp-inbox-agenda-row { flex-direction: column; }
   .whatsapp-inbox-agenda-item-actions { justify-content: flex-start; width: 100%; }
 }
@@ -1650,12 +1687,6 @@ label.whatsapp-inbox-filter-option:is(:hover, :focus-within) { background: var(-
   .comm-whatsapp-chat-files-body,
   .comm-whatsapp-lead-drawer-body { padding: var(--space-4); }
   .whatsapp-inbox-filter-dropdown .kds-button { padding-inline: var(--space-3); }
-  .whatsapp-inbox-schedule-metrics { gap: var(--space-2); }
-  .whatsapp-inbox-schedule-metrics > .kds-card { padding: var(--space-2); }
-  .whatsapp-inbox-schedule-metrics .kds-card-title { min-height: 2lh; font: var(--type-caption); }
-  .whatsapp-inbox-schedule-metrics .kds-card-header { display: block; margin-bottom: var(--space-1); }
-  .whatsapp-inbox-schedule-metrics .kds-card-icon { display: none; }
-  .whatsapp-inbox-scheduled-filters { grid-template-columns: minmax(0, 1fr); }
   .whatsapp-inbox-agenda-toolbar, .whatsapp-inbox-agenda-item { padding: var(--space-3); }
 }
 
@@ -1665,15 +1696,6 @@ label.whatsapp-inbox-filter-option:is(:hover, :focus-within) { background: var(-
 .comm-whatsapp-chat-files-speed .kds-button { white-space: nowrap; padding-inline: var(--space-2); }
 @container inbox-contact (max-width: 26rem) {
   .whatsapp-lead-drawer-panel section > .grid { grid-template-columns: minmax(0, 1fr); }
-}
-
-.painel-theme.kifer-ds .whatsapp-inbox-scheduled-section-toggle.kds-button {
-  padding: var(--space-3);
-  border: 0;
-  border-bottom: 1px solid var(--border-subtle);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
 /* Contact information follows the available panel width, including the inline sidebar. */
@@ -1852,8 +1874,8 @@ label.whatsapp-inbox-filter-option:is(:hover, :focus-within) { background: var(-
   .kds-workspace-theme .whatsapp-inbox-chat-row .whatsapp-inbox-chat-select { min-height: 5rem; padding-block: var(--space-4); }
   .kds-workspace-theme .comm-terracotta .whatsapp-inbox-chat-menu-trigger { opacity: 1; }
   .whatsapp-inbox-rewrite-grid,.whatsapp-inbox-filter-modal .whatsapp-inbox-filter-dialog-body { grid-template-columns: minmax(0,1fr); }
-  .painel-theme.kifer-ds .kds-dialog.whatsapp-inbox-dialog:is(.whatsapp-inbox-agenda-panel,.whatsapp-inbox-dashboard,.whatsapp-inbox-scheduled-panel,.whatsapp-inbox-start-chat) { width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; border-radius: 0; }
-  .painel-theme.kifer-ds .kds-dialog-container:has(.whatsapp-inbox-dialog:is(.whatsapp-inbox-agenda-panel,.whatsapp-inbox-dashboard,.whatsapp-inbox-scheduled-panel,.whatsapp-inbox-start-chat)),.painel-theme.kifer-ds .kds-dialog-container:has(:is(.comm-whatsapp-chat-files-drawer,.comm-whatsapp-lead-drawer)) { padding: 0; }
+  .painel-theme.kifer-ds .kds-dialog.whatsapp-inbox-dialog:is(.whatsapp-inbox-agenda-panel,.whatsapp-inbox-dashboard,.whatsapp-inbox-start-chat) { width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .painel-theme.kifer-ds .kds-dialog-container:has(.whatsapp-inbox-dialog:is(.whatsapp-inbox-agenda-panel,.whatsapp-inbox-dashboard,.whatsapp-inbox-start-chat)),.painel-theme.kifer-ds .kds-dialog-container:has(:is(.comm-whatsapp-chat-files-drawer,.comm-whatsapp-lead-drawer)) { padding: 0; }
   .painel-theme.kifer-ds :is(.comm-whatsapp-chat-files-drawer,.comm-whatsapp-lead-drawer).kds-drawer { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
 }
 
@@ -1865,19 +1887,19 @@ label.whatsapp-inbox-filter-option:is(:hover, :focus-within) { background: var(-
 .painel-theme.kifer-ds .whatsapp-inbox-forward-target[aria-pressed="true"] { background: var(--brand-primary-soft); }
 .whatsapp-inbox-message-details-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-4); padding-block: var(--space-3); border-block: var(--border-width) solid var(--border-subtle); }
 .whatsapp-inbox-delivery-event { padding-block: var(--space-3); border-bottom: var(--border-width) solid var(--border-subtle); }
-.painel-theme.kifer-ds .whatsapp-inbox-dialog:is(.whatsapp-inbox-agenda-panel,.whatsapp-inbox-dashboard,.whatsapp-inbox-scheduled-panel) { width: var(--record-dialog-wide); max-width: calc(100vw - var(--space-6)); }
-.painel-theme.kifer-ds .whatsapp-inbox-dialog:is(.whatsapp-inbox-dashboard,.whatsapp-inbox-scheduled-panel) .kds-card-kpi { gap: var(--space-2); padding: var(--space-4); box-shadow: none; }
-.painel-theme.kifer-ds .whatsapp-inbox-dialog:is(.whatsapp-inbox-dashboard,.whatsapp-inbox-scheduled-panel) .kds-kpi-value { font: var(--type-record-metric); letter-spacing: -.04em; }
-.painel-theme.kifer-ds .whatsapp-inbox-dialog:is(.whatsapp-inbox-dashboard,.whatsapp-inbox-scheduled-panel) .kds-card-title { font: var(--type-record-field-label); }
-.painel-theme.kifer-ds .whatsapp-inbox-dialog:is(.whatsapp-inbox-dashboard,.whatsapp-inbox-scheduled-panel) .kds-kpi-trend { font: var(--type-record-secondary); }
+.painel-theme.kifer-ds .whatsapp-inbox-dialog:is(.whatsapp-inbox-agenda-panel,.whatsapp-inbox-dashboard) { width: var(--record-dialog-wide); max-width: calc(100vw - var(--space-6)); }
+.painel-theme.kifer-ds .whatsapp-inbox-dialog.whatsapp-inbox-dashboard .kds-card-kpi { gap: var(--space-2); padding: var(--space-4); box-shadow: none; }
+.painel-theme.kifer-ds .whatsapp-inbox-dialog.whatsapp-inbox-dashboard .kds-kpi-value { font: var(--type-record-metric); letter-spacing: -.04em; }
+.painel-theme.kifer-ds .whatsapp-inbox-dialog.whatsapp-inbox-dashboard .kds-card-title { font: var(--type-record-field-label); }
+.painel-theme.kifer-ds .whatsapp-inbox-dialog.whatsapp-inbox-dashboard .kds-kpi-trend { font: var(--type-record-secondary); }
 .painel-theme.kifer-ds .whatsapp-inbox-scheduled-table .kds-table-head { font: var(--type-record-heading); text-transform: none; }
 .painel-theme.kifer-ds .whatsapp-inbox-scheduled-table .kds-table-cell { font: var(--type-record-body); }
 .whatsapp-inbox-agenda-toolbar { background: var(--bg-surface); border-radius: var(--radius-control); gap: var(--space-3); }
 .whatsapp-inbox-agenda-item .kds-record-actions .kds-button { border-color: transparent; box-shadow: none; }
 @media (max-width: 767px) {
-  .painel-theme.kifer-ds .whatsapp-inbox-dialog:is(.whatsapp-inbox-agenda-panel,.whatsapp-inbox-dashboard,.whatsapp-inbox-scheduled-panel) { max-width: none; width: 100%; }
-  .painel-theme.kifer-ds .whatsapp-inbox-dialog:is(.whatsapp-inbox-dashboard,.whatsapp-inbox-scheduled-panel) .kds-card-kpi { padding: var(--space-2); }
-  .painel-theme.kifer-ds .whatsapp-inbox-dialog:is(.whatsapp-inbox-dashboard,.whatsapp-inbox-scheduled-panel) .kds-kpi-value { font-size: clamp(1rem,5vw,1.5rem); }
+  .painel-theme.kifer-ds .whatsapp-inbox-dialog:is(.whatsapp-inbox-agenda-panel,.whatsapp-inbox-dashboard) { max-width: none; width: 100%; }
+  .painel-theme.kifer-ds .whatsapp-inbox-dialog.whatsapp-inbox-dashboard .kds-card-kpi { padding: var(--space-2); }
+  .painel-theme.kifer-ds .whatsapp-inbox-dialog.whatsapp-inbox-dashboard .kds-kpi-value { font-size: clamp(1rem,5vw,1.5rem); }
   .painel-theme.kifer-ds .whatsapp-inbox-dialog .kds-dialog-body,
   .painel-theme.kifer-ds .whatsapp-inbox-dialog .kds-dialog-footer { padding-inline: var(--space-4); }
   .kds-workspace-theme .whatsapp-inbox-search-input .kds-input { height: var(--form-control-height); min-height: var(--form-control-height); }

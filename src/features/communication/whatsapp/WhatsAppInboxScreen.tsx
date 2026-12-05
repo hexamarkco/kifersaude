@@ -109,6 +109,7 @@ import {
   type InboxPointerAnchor,
 } from './hooks/useInboxOverlayPositions';
 import type { ChatActivityFilter } from './domain/chatFilters';
+import { getInboxSchedulesPath } from './scheduledMessagesNavigation';
 
 const LeadForm = lazyWithChunkRecovery(() => import('../../../components/LeadForm'));
 const ReminderSchedulerModal = lazyWithChunkRecovery(() => import('./components/WhatsAppReminderSchedulerModal'));
@@ -123,8 +124,6 @@ const WhatsAppLeadDrawer = lazyWithChunkRecovery(() => import('./components/What
 const WhatsAppChatFilesDrawer = lazyWithChunkRecovery(() => import('./components/WhatsAppChatFilesDrawer'));
 const WhatsAppQuickRepliesModal = lazyWithChunkRecovery(() => import('./components/WhatsAppQuickRepliesModal'));
 const WhatsAppStartChatModal = lazyWithChunkRecovery(() => import('./components/WhatsAppStartChatModal'));
-const WhatsAppScheduleMessageModal = lazyWithChunkRecovery(() => import('./components/WhatsAppScheduleMessageModal'));
-const WhatsAppScheduledMessagesPanel = lazyWithChunkRecovery(() => import('./components/WhatsAppScheduledMessagesPanel'));
 
 const CHAT_PAGE_SIZE = 250;
 const ARCHIVED_CHAT_PAGE_SIZE = 80;
@@ -227,9 +226,6 @@ export default function WhatsAppInboxScreen() {
   const [startChatModalOpen, setStartChatModalOpen] = useState(false);
   const openStartChat = useCallback(() => setStartChatModalOpen(true), []);
   useWorkspaceCreate(!startChatModalOpen, openStartChat);
-  const [scheduleMessageModalOpen, setScheduleMessageModalOpen] = useState(false);
-  const [scheduledMessagesPanelOpen, setScheduledMessagesPanelOpen] = useState(false);
-  const [allScheduledMessagesPanelOpen, setAllScheduledMessagesPanelOpen] = useState(false);
   const [startChatQuery, setStartChatQuery] = useState('');
   const [manualStartPhone, setManualStartPhone] = useState('');
   const [startingChatKey, setStartingChatKey] = useState<string | null>(null);
@@ -1051,8 +1047,6 @@ export default function WhatsAppInboxScreen() {
       setRetryPendingMessage,
       setStatusReminderLead,
       setStatusReminderPromptMessage,
-      setScheduleMessageModalOpen,
-      setScheduledMessagesPanelOpen,
       setChatFilesOpen,
       setMediaDrawerOpen,
       setLeadSearchQuery,
@@ -2054,11 +2048,10 @@ export default function WhatsAppInboxScreen() {
           onSwitchArchivedSection={handleSwitchArchivedSection}
           onLoadMoreArchivedChats={() => void handleLoadMoreArchivedChats()}
           onOpenAgenda={() => setWhatsAppAgendaOpen(true)}
-          onOpenScheduledMessages={() => setAllScheduledMessagesPanelOpen(true)}
+          onOpenScheduledMessages={() => navigate(getInboxSchedulesPath(selectedChat?.id))}
           onOpenDashboard={() => setWhatsAppDashboardOpen(true)}
           onStartChat={openStartChat}
           canViewAgenda={canViewAgenda}
-          allScheduledMessagesPanelOpen={allScheduledMessagesPanelOpen}
           searchDraft={searchDraft}
           onSearchDraftChange={setSearchDraft}
           hasActiveChatFilters={hasActiveChatFilters}
@@ -2155,7 +2148,7 @@ export default function WhatsAppInboxScreen() {
                     handleToggleChatMessageSearch();
                   },
                 },
-                { label: 'Mensagens agendadas', compactLabel: 'Agendadas', icon: CalendarClock, onClick: () => setScheduledMessagesPanelOpen(true) },
+                { label: 'Mensagens agendadas', compactLabel: 'Agendadas', icon: CalendarClock, onClick: () => navigate(getInboxSchedulesPath(selectedChat.id, 'conversation')) },
                 {
                   label: 'Recuperar histórico antigo',
                   compactLabel: 'Histórico',
@@ -2436,43 +2429,6 @@ export default function WhatsAppInboxScreen() {
           />
         ) : null}
 
-        {selectedChat && scheduleMessageModalOpen ? (
-          <WhatsAppScheduleMessageModal
-            isOpen
-            onClose={() => setScheduleMessageModalOpen(false)}
-            channelId={selectedChat.channel_id}
-            chatId={selectedChat.id}
-            phoneDigits={selectedChat.phone_digits}
-            contactDisplayName={selectedChatDisplayName}
-            leadId={selectedChat.lead_id}
-            initialText={messageDraft}
-            onScheduled={() => {
-              setMessageDraft('');
-              setScheduledMessagesPanelOpen(false);
-            }}
-          />
-        ) : null}
-
-        {selectedChat && scheduledMessagesPanelOpen ? (
-          <WhatsAppScheduledMessagesPanel
-            channelId={selectedChat.channel_id}
-            chatId={selectedChat.id}
-            phoneDigits={selectedChat.phone_digits}
-            currentContactName={selectedChatDisplayName}
-            isOpen
-            onClose={() => setScheduledMessagesPanelOpen(false)}
-            onScheduleNew={() => setScheduleMessageModalOpen(true)}
-          />
-        ) : null}
-
-        {allScheduledMessagesPanelOpen ? (
-          <WhatsAppScheduledMessagesPanel
-            isOpen
-            onClose={() => setAllScheduledMessagesPanelOpen(false)}
-            onScheduleNew={selectedChat ? () => setScheduleMessageModalOpen(true) : undefined}
-          />
-        ) : null}
-
         </Suspense>
 
         <WhatsAppMessagePopovers
@@ -2601,7 +2557,7 @@ export default function WhatsAppInboxScreen() {
           syncingHistory={Boolean(selectedChat && syncingHistoryChatId === selectedChat.id)}
           onOpenChatFiles={() => setChatFilesOpen(true)}
           onToggleChatMessageSearch={handleToggleChatMessageSearch}
-          onOpenScheduledMessages={() => setScheduledMessagesPanelOpen(true)}
+          onOpenScheduledMessages={() => navigate(getInboxSchedulesPath(selectedChat?.id, 'conversation'))}
           onRecoverHistory={() => void handleRecoverChatHistory()}
         />
 

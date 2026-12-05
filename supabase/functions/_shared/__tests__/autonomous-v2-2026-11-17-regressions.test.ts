@@ -168,19 +168,18 @@ test('Rose Mary: V2 acknowledges that the need was resolved without questions or
   { customerNeedResolved: true }).handoffCode).toBe('PRECISA_HUMANO');
 });
 
-test('a quotation containing only children goes to a broker for eligibility review', () => {
+test('a quotation containing only young children invites the customer to join before the remaining questions', () => {
   const msgs = [message('Só meus dois filhos, 6 e 11 anos', 1)];
   const state = mergeInterpretation(initialState(), interpretation({
     beneficiaryCount: 2, beneficiaries: [{ id: 'a', label: 'filho', age: 6 },
       { id: 'b', label: 'filho', age: 11 }], city: 'Bocaiúva do Sul', companyPresence: 'no',
   }, msgs), msgs, date);
   expect(decide(state, noInterpretation)).toMatchObject({
-    action: 'handoff', reason: 'child_requires_adult_holder', handoffCode: 'PRECISA_HUMANO',
+    action: 'ask', field: 'adultParticipation', reason: 'adult_required_to_continue', handoffCode: null,
   });
 });
 
 test.each([
-  { age: 11, city: 'Rio de Janeiro', state: 'RJ', reason: 'child_requires_adult_holder' },
   { age: 12, city: 'Rio de Janeiro', state: 'RJ', reason: 'age_twelve_needs_review' },
   { age: 16, city: 'São Paulo', state: 'SP', reason: 'minor_individual_region_not_verified' },
   { age: 16, city: 'Niterói', state: null, reason: 'minor_individual_region_not_verified' },

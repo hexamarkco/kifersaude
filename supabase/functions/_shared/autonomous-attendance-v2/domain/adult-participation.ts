@@ -20,7 +20,8 @@ function directParticipationAnswer(text: string): 'yes' | 'no' | null {
   if (/^(?:sim|quero|pode (?:me incluir|incluir (?:eu|me))|(?:eu )?(?:tambem )?(?:entro|vou entrar|quero entrar)(?: (?:junto|com (?:ele|ela|eles|elas)))?)(?:[,. ]+(?:tenho )?\d{2,3}(?: anos)?)?$/.test(answer)) return 'yes';
   const refused = /^(?:nao(?:[,. ]+(?:eu )?(?:nao )?)?(?:quero(?: entrar| participar| incluir (?:um )?adulto)?|vou(?: entrar)?|entro)?|prefiro nao(?: entrar)?)(?: junto| com (?:ele|ela|eles|elas))?(?:[,. ]+obrigad[oa])?$/.test(answer);
   const childOnly = /^(?:nao[,. ]+)?(?:so|apenas|somente) (?:(?:para|pra|pro|pra o|pra a) )?(?:meu filho|minha filha|ele|ela|a crianca)(?:[,. ]+obrigad[oa])?$/.test(answer);
-  if (refused || childOnly) return 'no';
+  const nobody = /^(?:nao[, .]+)?(?:nao (?:quero|vou) (?:incluir|colocar) (?:mais )?ninguem|ninguem (?:vai entrar|entra|vai participar)|nao (?:vai entrar|entra) ninguem|ninguem|sem adulto)(?:[,. ]+obrigad[oa])?$/.test(answer);
+  if (refused || childOnly || nobody) return 'no';
   return null;
 }
 

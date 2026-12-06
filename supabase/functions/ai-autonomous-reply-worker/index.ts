@@ -837,6 +837,42 @@ Deno.serve(async (req: Request) => {
           throw new Error('A identidade WhatsApp esta vinculada a outro lead.');
         }
 
+        // Explicit inbound withdrawal is commercial opt-out, never an eligibility decision.
+        // Persist it before the final service acknowledgement, so campaigns/follow-ups cannot restart.
+        if (isRecord(turn.memory.v2Decision) && turn.memory.v2Decision.reason === 'customer_requested_exit') {
+          const permission = await callAutonomousRpc(supabaseAdmin, 'record_autonomous_commercial_opt_out', {
+            p_chat_id: chat.id, p_job_id: job.id, p_source_message_id: promptInboundMessageId,
+            p_endpoint: chatRoute.phoneNumber || extractPhoneFromChatId(chatRoute.externalChatId),
+          });
+          if (permission.error) throw new Error('Erro ao registrar saída do contato.');
+          if (permission.data !== true) {
+            await recordAutonomousAttendanceEvent({ supabaseAdmin, chatId: chat.id, leadId, eventType: 'reply_cancelled',
+              correlationId, decision: { reason: 'opt_out_permission_not_recorded' } });
+            // A stale turn must not send anything. The next inbound job handles the latest reply.
+            const current = await callAutonomousRpc(supabaseAdmin, 'ai_autonomous_turn_is_current', {
+              p_chat_id: chat.id, p_job_id: job.id, p_source_message_id: promptInboundMessageId,
+            });
+            if (current.error) throw new Error('Erro ao validar saída do contato.');
+            if (current.data !== true) {
+              await cancelStaleAutonomousReplyJob({ supabaseAdmin, jobId: job.id, chatId: chat.id, promptInboundMessageId });
+              continue;
+            }
+            // Identity or a newer permission decision needs human review; do not retry the exit.
+            const handedOff = await completeAutonomousAttendanceHandoff({
+              supabaseAdmin, chatId: chat.id, leadId, handoffCode: 'PRECISA_HUMANO',
+              jobId: job.id, sourceId: promptInboundMessageId,
+            });
+            if (!handedOff) {
+              await cancelStaleAutonomousReplyJob({ supabaseAdmin, jobId: job.id, chatId: chat.id, promptInboundMessageId });
+              continue;
+            }
+            await supabaseAdmin.from('ai_autonomous_reply_jobs')
+              .update({ status: 'completed', last_error: null }).eq('id', job.id);
+            processed += 1;
+            continue;
+          }
+        }
+
         // A primeira resposta automatica confirma que o lead entrou em
         // atendimento. A RPC tambem bloqueia este envio se um humano tiver
         // desativado a IA entre a leitura inicial do chat e este momento.

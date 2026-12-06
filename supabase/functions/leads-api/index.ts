@@ -1,5 +1,12 @@
 import { normalizeFlowMessageVariations, type FlowMessageVariation } from './domain/message-variations.ts';
 import { resolveMessageVariation } from './domain/resolve-message-variation.ts';
+import {
+  getInitialTextMessages,
+  INITIAL_CONFIRMATION_POLL_MS,
+  selectConfirmedWhapiTextEcho,
+  shouldWaitForInitialConfirmation,
+  WHAPI_ECHO_WINDOW_MS,
+} from './domain/whapi-confirmation.ts';
 import { createWhatsAppDispatch, checkWhatsAppContact, hasWhatsAppDispatchCredentials, isWhatsAppDispatchPaused, readWhatsAppTransport, WhatsAppTransportError } from '../_shared/comm-whatsapp/transport.ts';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-unused-vars */
@@ -969,6 +976,9 @@ function normalizeTelefone(telefone: string): string {
 }
 
 const WHAPI_REQUEST_TIMEOUT_MS = 15000;
+// A send can be accepted after the contact-validation timeout. Only the
+// checkpointed initial text flow uses this longer send budget.
+const WHAPI_INITIAL_SEND_TIMEOUT_MS = 35000;
 const MAX_WHAPI_TEMPORARY_RETRIES = 3;
 const WHAPI_CONTACT_VALIDATION_RETRY_DELAYS_MS = [1500, 4000];
 const WHAPI_RETRY_DELAYS_MS = [2 * 60 * 1000, 10 * 60 * 1000, 30 * 60 * 1000];
@@ -3174,15 +3184,35 @@ async function processFlowJobs({
           templateId: job.template_id ?? '',
           customMessage: job.custom_message ?? undefined,
         };
-        const messagePayloads = await resolveFlowMessagePayloads({
-          supabase,
-          settings,
-          flow,
-          step: currentStep,
-          job,
-          lead: leadWithRelations,
-          timeZone: settings.scheduling?.timezone,
-        });
+        let initialTextMessages = flow.triggerType === 'lead_created'
+          ? getInitialTextMessages(job.action_payload?.rendered_text_messages)
+          : null;
+        const messagePayloads = initialTextMessages
+          ? initialTextMessages.map((content) => ({ contentType: 'text' as const, content }))
+          : await resolveFlowMessagePayloads({
+              supabase,
+              settings,
+              flow,
+              step: currentStep,
+              job,
+              lead: leadWithRelations,
+              timeZone: settings.scheduling?.timezone,
+            });
+        // Freeze the actual rendered text, not just the selected variation:
+        // a retry may occur after a template, greeting or lead name changes.
+        if (
+          flow.triggerType === 'lead_created' &&
+          !initialTextMessages &&
+          messagePayloads.length > 0 &&
+          messagePayloads.every((payload) => payload.contentType === 'text' && typeof payload.content === 'string')
+        ) {
+          initialTextMessages = getInitialTextMessages(messagePayloads.map((payload) => payload.content));
+          if (initialTextMessages) {
+            await persistInitialFlowProgress(supabase, job, {
+              rendered_text_messages: initialTextMessages,
+            });
+          }
+        }
         if (messagePayloads.length === 0) {
           throw new Error('Conteúdo inválido para envio automático.');
         }
@@ -3236,15 +3266,39 @@ async function processFlowJobs({
           const storedMessageIndex = Number(job.action_payload?.message_index ?? 0);
           const messageStartIndex =
             Number.isInteger(storedMessageIndex) && storedMessageIndex >= 0 ? storedMessageIndex : 0;
+          if (messageStartIndex > messagePayloads.length) {
+            throw new Error('Índice de mensagem automática inválido.');
+          }
           for (const [offset, messagePayload] of messagePayloads.slice(messageStartIndex).entries()) {
-            await sendAutoContactMessage({
-              supabase,
-              lead: leadWithRelations,
-              contentType: messagePayload.contentType,
-              content: messagePayload.content,
-              automationFlowId: flow.id,
-              operationKey: `lead-job:${(job as { id: string }).id}:${messageStartIndex + offset}`,
-            });
+            const index = messageStartIndex + offset;
+            const operationKey = `lead-job:${(job as { id: string }).id}:${index}`;
+            const alreadyAccepted = initialTextMessages
+              ? await recoverInitialFlowTextAcceptance({
+                  supabase,
+                  jobId: job.id,
+                  lead: leadWithRelations,
+                  operationKey,
+                  expectedText: initialTextMessages[index],
+                })
+              : false;
+            if (!alreadyAccepted) {
+              await sendAutoContactMessage({
+                supabase,
+                lead: leadWithRelations,
+                contentType: messagePayload.contentType,
+                content: messagePayload.content,
+                automationFlowId: flow.id,
+                operationKey,
+                requireAcceptanceId: Boolean(initialTextMessages),
+              });
+            }
+            if (initialTextMessages) {
+              // A crash or a later bubble's failure must not restart the package.
+              await persistInitialFlowProgress(supabase, job, {
+                message_index: index + 1,
+                confirmation_wait_since: null,
+              });
+            }
           }
         } else {
           const storedMessageIndex = Number(job.action_payload?.message_index ?? 0);
@@ -3627,6 +3681,44 @@ async function processFlowJobs({
         }
       }
 
+      if (
+        job.action_type === 'send_message' &&
+        flow.triggerType === 'lead_created' &&
+        getInitialTextMessages(job.action_payload?.rendered_text_messages) &&
+        error instanceof WhatsAppTransportError && error.uncertain
+      ) {
+        const since = typeof job.action_payload?.confirmation_wait_since === 'string'
+          ? job.action_payload.confirmation_wait_since
+          : new Date().toISOString();
+        if (shouldWaitForInitialConfirmation(since, Date.now())) {
+          const retryAt = getNextAllowedSendAt(
+            new Date(Date.now() + INITIAL_CONFIRMATION_POLL_MS), effectiveScheduling,
+          );
+          // Poll the existing operation. Never create a replacement send while
+          // the outcome of the original request remains unknown.
+          const { error: waitError } = await supabase
+            .from('auto_contact_flow_jobs')
+            .update({
+              status: 'pending',
+              scheduled_at: retryAt.toISOString(),
+              attempts: previousAttempts,
+              action_payload: { ...job.action_payload, confirmation_wait_since: since },
+              last_error: 'awaiting_whapi_confirmation: aguardando confirmação do balão atual.',
+            })
+            .eq('id', job.id)
+            .eq('status', 'processing');
+          if (waitError) logWithContext('Falha ao reagendar conciliação de envio', { jobId: job.id });
+          continue;
+        }
+        // A missing or ambiguous echo is NOT proof of non-delivery.
+        const reason = 'Confirmação de envio inconclusiva. Revisão manual necessária; não reenviar automaticamente.';
+        await supabase.from('auto_contact_flow_jobs')
+          .update({ status: 'failed', last_error: reason })
+          .eq('id', job.id);
+        await cancelFlowJobs({ supabase, leadId: lead.id, flowId: flow.id, reason });
+        continue;
+      }
+
       if (job.action_type === 'send_message' && isTemporaryWhapiError(error)) {
         if (previousAttempts < MAX_WHAPI_TEMPORARY_RETRIES) {
           const retryDelayMs = getWhapiRetryDelayMs(previousAttempts);
@@ -3794,6 +3886,111 @@ async function activateAutonomousServiceForLead({
   }
 }
 
+// Keep the progress in the existing job payload. The job's processing claim
+// prevents two workers from advancing the same package concurrently.
+async function persistInitialFlowProgress(
+  supabase: SupabaseClient,
+  job: AutoContactFlowJob,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  const nextPayload = { ...job.action_payload, ...patch };
+  const { data, error } = await supabase.from('auto_contact_flow_jobs')
+    .update({ action_payload: nextPayload })
+    .eq('id', job.id).eq('status', 'processing').select('id').maybeSingle();
+  if (error || !data) {
+    throw new TemporaryWhapiError('Não foi possível salvar o progresso do envio automático.');
+  }
+  job.action_payload = nextPayload;
+}
+
+async function recoverInitialFlowTextAcceptance({
+  supabase,
+  jobId,
+  lead,
+  operationKey,
+  expectedText,
+}: {
+  supabase: SupabaseClient;
+  jobId: string;
+  lead: any;
+  operationKey: string;
+  expectedText: string;
+}): Promise<boolean> {
+  const awaiting = () => new WhatsAppTransportError(
+    'Aguardando confirmação de uma tentativa existente.', true, 503,
+  );
+  const { data: attempt, error } = await supabase.from('whatsapp_transport_attempts')
+    .select('id, provider, started_at, finished_at, uncertain, result')
+    .eq('operation_key', operationKey).maybeSingle();
+  // Fail closed when the idempotency ledger cannot be read.
+  if (error) throw awaiting();
+  if (!attempt) return false;
+  const recorded = attempt.result;
+  if (attempt.finished_at && typeof recorded?.id === 'string' && recorded.id &&
+      !['failed', 'error', 'deleted'].includes(recorded.status ?? '')) return true;
+
+  // Other providers keep their own tracking/receipt reconciliation. Do not
+  // infer acceptance using a WHAPI echo for an operation from another provider.
+  if (attempt.provider !== 'whapi' || !attempt.uncertain || attempt.finished_at) throw awaiting();
+
+  const phone = toWhapiPhoneNumber(lead?.telefone || '');
+  if (!phone || !expectedText) throw awaiting();
+  const channel = await ensurePrimaryChannel(supabase);
+  const route = await resolveCommWhatsAppCanonicalChatRoute(supabase, {
+    channelId: channel.id,
+    externalChatId: `${phone}@s.whatsapp.net`,
+  });
+  const phoneKeys = new Set(getCommWhatsAppPhoneLookupKeys(phone));
+  if (!route.chatId || route.identityConflict || route.leadId !== lead.id ||
+      !route.phoneNumber ||
+      !getCommWhatsAppPhoneLookupKeys(route.phoneNumber).some((key) => phoneKeys.has(key))) {
+    throw awaiting();
+  }
+  const started = Date.parse(attempt.started_at);
+  if (!Number.isFinite(started)) throw awaiting();
+  // If another automatic send is active for this lead, an uncorrelated echo
+  // is not sufficient evidence. Never use a fuzzy phone/text/time match.
+  const { data: competingJobs, error: competingError } = await supabase
+    .from('auto_contact_flow_jobs').select('id')
+    .eq('lead_id', lead.id).eq('action_type', 'send_message')
+    .in('status', ['pending', 'processing']).neq('id', jobId).limit(1);
+  if (competingError || competingJobs?.length) throw awaiting();
+
+  const { data: messages, error: messagesError } = await supabase
+    .from('comm_whatsapp_messages')
+    .select('external_message_id, direction, message_type, text_content, delivery_status, source, created_by, message_at, metadata')
+    .eq('channel_id', channel.id).eq('chat_id', route.chatId)
+    .eq('direction', 'outbound').eq('message_type', 'text')
+    .eq('text_content', expectedText)
+    .gte('message_at', new Date(Math.floor(started / 1000) * 1000).toISOString())
+    .lte('message_at', new Date(started + WHAPI_ECHO_WINDOW_MS).toISOString())
+    .limit(2);
+  if (messagesError) throw awaiting();
+  const echo = selectConfirmedWhapiTextEcho(messages ?? [], expectedText, attempt.started_at);
+  if (!echo?.external_message_id) throw awaiting();
+
+  const { data: claimed, error: claimError } = await supabase
+    .from('whatsapp_transport_attempts').select('id')
+    .eq('provider', 'whapi').eq('result->>id', echo.external_message_id)
+    .neq('id', attempt.id).limit(1);
+  if (claimError || claimed?.length) throw awaiting();
+  const { data: reconciled, error: reconcileError } = await supabase
+    .from('whatsapp_transport_attempts')
+    .update({
+      finished_at: new Date().toISOString(),
+      uncertain: false,
+      result: {
+        id: echo.external_message_id,
+        status: echo.delivery_status,
+        reconciled_from_inbox: true,
+      },
+    })
+    .eq('id', attempt.id).eq('uncertain', true).is('finished_at', null)
+    .select('id').maybeSingle();
+  if (reconcileError || !reconciled) throw awaiting();
+  return true;
+}
+
 async function sendAutoContactMessage({
   supabase,
   lead,
@@ -3801,6 +3998,7 @@ async function sendAutoContactMessage({
   content,
   automationFlowId,
   operationKey,
+  requireAcceptanceId = false,
   transport = undefined,
 }: {
   supabase: SupabaseClient;
@@ -3809,6 +4007,7 @@ async function sendAutoContactMessage({
   content: string | { url: string; caption?: string; filename?: string };
   automationFlowId?: string;
   operationKey?: string;
+  requireAcceptanceId?: boolean;
   transport?: Awaited<ReturnType<typeof readWhatsAppTransport>>;
 }): Promise<void> {
   const whapiPhone = toWhapiPhoneNumber(lead?.telefone || '');
@@ -3900,7 +4099,9 @@ async function sendAutoContactMessage({
         Accept: 'application/json',
       },
       body: JSON.stringify(body),
-    }, WHAPI_REQUEST_TIMEOUT_MS);
+    }, requireAcceptanceId && transport.provider === 'whapi'
+      ? WHAPI_INITIAL_SEND_TIMEOUT_MS
+      : WHAPI_REQUEST_TIMEOUT_MS);
   } catch (error) {
     if (error instanceof WhatsAppTransportError || transport.provider !== 'whapi') throw error;
     if (error instanceof DOMException && error.name === 'AbortError') {
@@ -3930,6 +4131,9 @@ async function sendAutoContactMessage({
 
   const externalMessageId = extractWhapiMessageId(responsePayload);
   if (!externalMessageId) {
+    if (requireAcceptanceId) {
+      throw new WhatsAppTransportError('Envio sem identificador; aguardando confirmação do provedor.', true, 502);
+    }
     log('Mensagem automatica enviada sem identificador da Whapi; aguardando webhook para persistencia.', {
       leadId: lead?.id,
       chatId,

@@ -2845,6 +2845,9 @@ export async function resolveVerifiedWhapiDirectIdentity(params: {
       // The cache-only LID lookup may be empty. A sender phone lets the
       // provider look up the opposite direction, then we require both sides.
       const reverse = await resolveWhapiPhoneToLid({ token: params.token, chatId: hintedPhoneChatId });
+      if (reverse && reverse !== lidChatId) {
+        return { verified: false, lidChatId, phoneChatId: hintedPhoneChatId, phone: '', reason: 'reverse_mismatch' };
+      }
       if (reverse === lidChatId) {
         phone = await resolveWhapiLidToPhone({ token: params.token, chatId: lidChatId });
         const hintKeys = new Set(getCommWhatsAppPhoneLookupKeys(extractPhoneFromChatId(hintedPhoneChatId)));
@@ -4515,7 +4518,7 @@ export async function syncWhapiDirectChatMessages(
         });
         // Do not create or associate a contact based on this fallback, and
         // do not route into a chat under an existing identity conflict.
-        if (phoneRoute.chatId && !phoneRoute.identityConflict
+        if (phoneRoute.chatId && !phoneRoute.identityConflict && !phoneRoute.deletedAt
           && normalizeWhapiPhoneChatId(phoneRoute.externalChatId) === explicitPhoneChatId) {
           canonicalExternalChatId = explicitPhoneChatId;
           phoneDigits = extractPhoneFromChatId(explicitPhoneChatId);

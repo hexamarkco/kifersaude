@@ -40,7 +40,7 @@ FROM public.fixture_date CROSS JOIN generate_series(1,12) n;
 INSERT INTO public.auto_contact_flow_jobs(id,flow_id,action_type,status,scheduled_at)
 SELECT md5('other')::uuid,'flow-1767987622968','send_message','pending',start_at FROM public.fixture_date
 UNION ALL SELECT md5('status-step')::uuid,'flow-inatividade-contato-inicial','update_status','pending',start_at FROM public.fixture_date;
-\ir ../../supabase/migrations/20261206230000_shared_followup_scheduled_slots.sql
+\ir ../../supabase/migrations/20261206235648_shared_followup_scheduled_slots.sql
 DO $assert$
 DECLARE
   v_start timestamptz := (SELECT start_at FROM public.fixture_date);

@@ -20,7 +20,7 @@ BEGIN
       AND jsonb_typeof(v_q->'asked'->'companyPresence') = 'number'
       AND (v_q->'asked'->>'companyPresence')::integer > 0
       AND jsonb_typeof(v_f->'companyPresence'->'evidence') = 'array'
-      AND EXISTS (SELECT 1 FROM jsonb_array_elements(v_f->'companyPresence'->'evidence') e
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v_f->'companyPresence'->'evidence') = 'array' THEN v_f->'companyPresence'->'evidence' ELSE '[]'::jsonb END) e
         WHERE e->>'source' = 'conversation' AND length(trim(COALESCE(e->>'quote',''))) > 0), false)
       THEN v_required := v_required || ARRAY['companyPresence']; END IF;
     v_city := regexp_replace(lower(trim(translate(v_f->'city'->>'value', 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))), '\s+', ' ', 'g');

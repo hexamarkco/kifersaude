@@ -4,7 +4,7 @@ import { resumePreparedTurn, runV2Turn, stateAfterSend, validateWrittenReply } f
 import { date, interpretation, message } from './fixtures/autonomous-v2-scenarios.ts';
 
 const invitation = 'Para seu filho entrar no plano, um adulto precisa entrar junto como titular. Você gostaria de entrar com ele?';
-const opening = message('É só para o meu filho, ele tem 10 anos.', 1);
+const opening = message('É só para o meu filho, ele tem 10 anos. Sou do RJ.', 1);
 const child = { id: 'child', label: 'filho', age: 10 };
 const write = (text: string) => JSON.stringify({ text, commercialClaims: [] });
 const ai = (text: string, index: number): V2Message => ({ ...message(text, index), role: 'ai' });
@@ -13,7 +13,7 @@ const run = (previous: V2State, messages: V2Message[], reply: string, extracted 
   generate: async (request) => request.stage === 'interpret' ? JSON.stringify(extracted) : write(reply),
 });
 const invite = () => run(initialState(), [opening], invitation,
-  interpretation({ beneficiaryCount: 1, beneficiaries: [child] }, [opening]));
+  interpretation({ beneficiaryCount: 1, beneficiaries: [child], state: 'RJ' }, [opening]));
 
 test('the first child-only request explains the rule, invites the customer and waits', async () => {
   const turn = await invite();
@@ -49,7 +49,7 @@ test('the customer can include a different adult and give that adult’s age imm
   expect(confirmed(turn.state, 'beneficiaries')).toEqual([child, { id: 'grandmother', label: 'avó', age: 62 }]);
 });
 
-test.each(['Não', 'Não, só pro meu filho.'])('an explicit refusal (%s) ends politely and survives a prepared reply retry', async (decline) => {
+test.each(['Não', 'Não, só pro meu filho.', 'Não quero incluir ninguém.'])('an explicit refusal (%s) ends politely and survives a prepared reply retry', async (decline) => {
   const reply = message(decline, 3);
   const turn = await run(stateAfterSend(await invite()), [ai(invitation, 2), reply], 'Tudo bem. Se mudar de ideia, fico à disposição.');
   expect(turn.decision).toMatchObject({ action: 'handoff', reason: 'adult_participation_declined', handoffCode: 'RECUSOU_COTACAO' });
@@ -75,7 +75,7 @@ test('a no sent before the invitation never triggers the lost status', async () 
 });
 
 test('initial child-only intent and later hesitation cannot mark a lead as lost', async () => {
-  const openingExtracted = interpretation({ beneficiaryCount: 1, beneficiaries: [child], adultParticipation: 'no' }, [opening],
+  const openingExtracted = interpretation({ beneficiaryCount: 1, beneficiaries: [child], state: 'RJ', adultParticipation: 'no' }, [opening],
     { quoteDeclined: true, signals: [{ messageId: opening.id, quote: opening.content }] });
   const first = await run(initialState(), [opening], invitation, openingExtracted);
   expect(first.decision.field).toBe('adultParticipation');

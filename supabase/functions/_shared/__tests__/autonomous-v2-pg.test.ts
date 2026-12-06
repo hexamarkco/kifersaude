@@ -42,6 +42,7 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/migrations/20261115024410_autonomous_v2_optional_qualification_fields.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261115123308_autonomous_v2_city_neighborhood_question.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261115124035_autonomous_v2_qualification_only_handoff.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261206144500_autonomous_qualification_only_rj.sql', 'utf8'));
   await db.exec(`CREATE TABLE ai_sandbox_conversations(id uuid primary key, updated_at timestamptz default now());
     CREATE TABLE ai_sandbox_messages(id uuid primary key default gen_random_uuid(), conversation_id uuid references ai_sandbox_conversations,
       role text, content text, created_at timestamptz default now(), handoff_code text, handoff_reason text, provider text, model text);`);
@@ -164,9 +165,12 @@ test('MEI and network preferences do not block qualified handoff or approve any 
   expect((await db.query('select status_id from leads')).rows[0]).toEqual({ status_id: quoteStatus });
 });
 
-test('a child in the composition is collected as informed without the AI applying a product eligibility rule', async () => {
+test('SQL blocks only confirmed RJ children under 12 without an adult', async () => {
   const state = scenarioState();
   state.facts.beneficiaries!.value = [{ id: 'child', label: 'filho', age: 0 }];
+  expect(await canComplete({ attendanceV2: state })).toBe(false);
+  state.facts.city!.value = 'Ipatinga';
+  state.facts.state!.value = 'MG';
   expect(await canComplete({ attendanceV2: state })).toBe(true);
   state.facts.beneficiaries!.value = [{ id: 'child', label: 'filho', age: null }];
   expect(await canComplete({ attendanceV2: state })).toBe(false);

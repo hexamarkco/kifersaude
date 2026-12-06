@@ -1,0 +1,27 @@
+name: Autonomous qualification regression
+on:
+  push:
+    branches:
+      - fix/autonomous-qualification-only-2026-12-06
+  pull_request:
+    paths:
+      - 'supabase/functions/_shared/autonomous-attendance-v2/**'
+      - 'supabase/functions/_shared/__tests__/autonomous-v2*'
+      - 'supabase/migrations/*autonomous*'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Qualification domain and SQL regression
+        run: npm test -- supabase/functions/_shared/__tests__/autonomous-v2
+      - name: TypeScript
+        run: npm run typecheck

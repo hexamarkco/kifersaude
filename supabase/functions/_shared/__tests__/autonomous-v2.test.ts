@@ -195,13 +195,14 @@ test('noncapital city needs no neighborhood or separate UF answer; unknown geogr
   expect(confirmed(seedState({ city: 'constructor' }, date), 'state')).toBeNull();
 });
 
-test('location question asks city and neighborhood, never a separate state question', () => {
+test('location question accepts city alone and does not ask state outside its dedicated field', () => {
   const state = full(); delete state.facts.city; delete state.facts.state; delete state.facts.neighborhood;
   const decision = decide(state, empty);
   expect(decision).toMatchObject({ action: 'ask', field: 'city' });
   const text = 'Em que cidade e bairro seu filho mora?';
   expect(validateWrittenReply(JSON.stringify({ text, commercialClaims: [] }), state, decision)).toBe(text);
-  for (const rejected of ['Em qual cidade e estado ele mora?', 'Em qual estado ele mora?', 'Em qual cidade ele mora?']) {
+  expect(validateWrittenReply(JSON.stringify({ text: 'Em qual cidade ele mora?', commercialClaims: [] }), state, decision)).toBe('Em qual cidade ele mora?');
+  for (const rejected of ['Em qual cidade e estado ele mora?', 'Em qual estado ele mora?']) {
     expect(() => validateWrittenReply(JSON.stringify({ text: rejected, commercialClaims: [] }), state, decision)).toThrow();
   }
   state.facts.city = { ...full().facts.city!, value: 'Duque de Caxias' };
@@ -441,6 +442,8 @@ test.each([
     goal: 'Incluir os filhos e melhorar a rede', intent, preferences: [...preferences] }, messages), messages, date);
   state.facts.companyNumber = { value: null, status: 'unknown', updatedAt: date, evidence: [] };
   state.asked.companyNumber = 1;
+  state.asked.currentPlanName = 1;
+  state.asked.currentMonthlyPremium = 1;
   const decision = decide(state, empty);
   expect(requirements(state)).toEqual([]);
   expect(decision).toMatchObject({ action: 'complete', handoffCode: 'QUALIFICACAO_COMPLETA', missing: [] });
@@ -451,11 +454,11 @@ test.each([
   expect(() => assertDecision(incomplete, decision)).toThrow();
 });
 
-test('a product question is left to the broker while collecting missing essentials, without requiring optional answers first', () => {
+test('a product question is left to the broker without bypassing qualification', () => {
   const question: Interpretation = { ...empty, question: { text: 'Tem carência?', topic: 'waiting_period' },
     signals: [{ messageId: 'synthetic-1', quote: 'Tem carência?' }] };
   const complete = full(); delete complete.facts.hasCurrentPlan; delete complete.facts.goal;
-  expect(decide(complete, question)).toMatchObject({ action: 'complete', handoffCode: 'QUALIFICACAO_COMPLETA' });
+  expect(decide(complete, question)).toMatchObject({ action: 'ask', field: 'hasCurrentPlan', handoffCode: null });
   delete complete.facts.beneficiaries;
   expect(decide(complete, question)).toMatchObject({ action: 'ask', field: 'beneficiaries', handoffCode: null });
   expect(decide(full(), { ...empty, humanRequested: true, signals: [{ messageId: 'synthetic-1', quote: 'Quero falar com uma pessoa.' }] }))

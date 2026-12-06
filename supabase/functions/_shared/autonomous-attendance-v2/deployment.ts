@@ -16,13 +16,13 @@ export const V2_STYLE_LIBRARY = readStyleLibrary({
     {
       "id": "style-285aa73f9058",
       "field": "city",
-      "text": "Agora me conta, por favor, em qual cidade e bairro você mora? Assim consigo verificar as opções de planos disponíveis na sua região.",
+      "text": "Agora me conta, por favor, em qual cidade você mora? Assim consigo verificar as opções de planos disponíveis na sua região.",
       "audience": "individual"
     },
     {
       "id": "style-9711c9d6e9f2",
       "field": "city",
-      "text": "Me diz, por favor, em que bairro e cidade sua filha mora? Assim, consigo verificar opções que façam sentido para ela.",
+      "text": "Me diz, por favor, em que cidade sua filha mora? Assim, consigo verificar opções que façam sentido para ela.",
       "audience": "any"
     },
     {
@@ -64,7 +64,7 @@ export const V2_STYLE_LIBRARY = readStyleLibrary({
     {
       "id": "style-9dd3bd221c1c",
       "field": "city",
-      "text": "E vocês moram em qual cidade e bairro? Assim eu consigo verificar direitinho quais opções atendem melhor a região de vocês 😊",
+      "text": "E vocês moram em qual cidade? Assim eu consigo verificar direitinho quais opções atendem melhor a região de vocês 😊",
       "audience": "family"
     },
     {

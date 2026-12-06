@@ -17,8 +17,14 @@ export type Values = {
   companyType: 'mei' | 'cnpj';
   companyNumber: string;
   companyOpenedAt: string;
+  companyHolder: 'self' | 'beneficiary' | 'third_party';
+  companyHolderRelation: string;
+  companyHolderParticipates: 'yes' | 'no';
+  companyLink: string;
   hasCurrentPlan: 'yes' | 'no';
   currentOperator: string;
+  currentPlanName: string;
+  currentMonthlyPremium: string;
   cancelledPreviousPlan: 'yes' | 'no';
   previousOperator: string;
   cancellationReason: string;
@@ -58,7 +64,8 @@ export type V2State = {
   historyPartial: boolean;
 };
 export const FIELDS: Field[] = ['intent', 'goal', 'beneficiaryCount', 'beneficiaries', 'adultParticipation', 'city', 'neighborhood', 'state', 'companyPresence',
-  'companyType', 'companyNumber', 'companyOpenedAt', 'hasCurrentPlan', 'currentOperator', 'cancelledPreviousPlan', 'previousOperator',
+  'companyType', 'companyNumber', 'companyOpenedAt', 'companyHolder', 'companyHolderRelation', 'companyHolderParticipates', 'companyLink',
+  'hasCurrentPlan', 'currentOperator', 'currentPlanName', 'currentMonthlyPremium', 'cancelledPreviousPlan', 'previousOperator',
   'cancellationReason', 'currentModality', 'targetModality', 'preferences'];
 export const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 240;
@@ -72,7 +79,8 @@ export function validValue(field: Field, value: unknown): boolean {
       && (life.age === null || (Number.isInteger(life.age) && Number(life.age) >= 0 && Number(life.age) <= 120)))
     && new Set(value.map((life) => life.id)).size === value.length;
   if (field === 'preferences') return Array.isArray(value) && value.length <= 20 && value.every(text);
-  if (field === 'adultParticipation' || field === 'companyPresence' || field === 'hasCurrentPlan' || field === 'cancelledPreviousPlan') return value === 'yes' || value === 'no';
+  if (field === 'adultParticipation' || field === 'companyPresence' || field === 'hasCurrentPlan' || field === 'cancelledPreviousPlan' || field === 'companyHolderParticipates') return value === 'yes' || value === 'no';
+  if (field === 'companyHolder') return ['self', 'beneficiary', 'third_party'].includes(String(value));
   if (field === 'companyType') return value === 'mei' || value === 'cnpj';
   if (field === 'companyNumber') return text(value) && value.length <= 40;
   if (field === 'currentModality') return ['pf', 'company', 'collective'].includes(String(value));
@@ -87,7 +95,7 @@ export const confirmed = <K extends Field>(state: V2State, field: K): Values[K] 
   return fact?.status === 'confirmed' && validValue(field, fact.value) ? fact.value as Values[K] : null;
 };
 
-const IMPLIED_ANSWERS = [['companyType', 'companyPresence'], ['currentOperator', 'hasCurrentPlan']] as const;
+const IMPLIED_ANSWERS = [['companyType', 'companyPresence'], ['companyHolder', 'companyPresence'], ['companyNumber', 'companyPresence'], ['currentOperator', 'hasCurrentPlan'], ['currentPlanName', 'hasCurrentPlan'], ['currentMonthlyPremium', 'hasCurrentPlan']] as const;
 function repairEmptyConflicts(state: V2State): V2State {
   for (const field of FIELDS) {
     const fact = state.facts[field];
@@ -123,9 +131,24 @@ function repairAggregateBeneficiaries(state: V2State): V2State {
 }
 
 function restoreRelatedAnswers(state: V2State): V2State {
+  // Recover explicit third-party CNPJ answers previously classified as unknown.
+  // Only use literal evidence already attached to the company question, never generic family mentions.
+  const company = state.facts.companyPresence;
+  if (company && ['unknown', 'uncertain'].includes(company.status)) {
+    const answer = company.evidence.findLast(({ source, quote }) => source === 'conversation' &&
+      /^(?:sim[, .]*|(?:o )?(?:cnpj|mei) (?:e )?d[ao] )(?:(?:da|do|de) )?(?:minh[ao]|meu) (?:irma|irmao|esposa|marido|mae|pai|filha|filho|avo|tia|tio|prima|primo)[.! ]*$/i.test(
+        quote.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()));
+    if (answer) {
+      const evidence = [answer];
+      const relation = answer.quote.trim().replace(/[.!]+$/, '').split(/\s+/).slice(-1)[0];
+      state.facts.companyPresence = { value: 'yes', status: 'confirmed', evidence, updatedAt: company.updatedAt };
+      if (!state.facts.companyHolder) state.facts.companyHolder = { value: 'third_party', status: 'confirmed', evidence, updatedAt: company.updatedAt };
+      if (!state.facts.companyHolderRelation) state.facts.companyHolderRelation = { value: relation, status: 'confirmed', evidence, updatedAt: company.updatedAt };
+    }
+  }
   for (const [source, target] of IMPLIED_ANSWERS) {
     const fact = state.facts[source];
-    if (!state.facts[target] && confirmed(state, source) && fact?.evidence.some((item) => item.source === 'conversation' && item.quote.trim())) {
+    if ((!state.facts[target] || ['unknown', 'uncertain'].includes(state.facts[target]!.status)) && confirmed(state, source) && fact?.evidence.some((item) => item.source === 'conversation' && item.quote.trim())) {
       state.facts[target] = { value: 'yes', status: 'confirmed', evidence: structuredClone(fact.evidence), updatedAt: fact.updatedAt };
     }
   }

@@ -172,7 +172,7 @@ test('a quotation containing only young children invites the customer to join be
   const msgs = [message('Só meus dois filhos, 6 e 11 anos', 1)];
   const state = mergeInterpretation(initialState(), interpretation({
     beneficiaryCount: 2, beneficiaries: [{ id: 'a', label: 'filho', age: 6 },
-      { id: 'b', label: 'filho', age: 11 }], city: 'Bocaiúva do Sul', companyPresence: 'no',
+      { id: 'b', label: 'filho', age: 11 }], city: 'Niterói', state: 'RJ', companyPresence: 'no',
   }, msgs), msgs, date);
   expect(decide(state, noInterpretation)).toMatchObject({
     action: 'ask', field: 'adultParticipation', reason: 'adult_required_to_continue', handoffCode: null,
@@ -180,10 +180,12 @@ test('a quotation containing only young children invites the customer to join be
 });
 
 test.each([
-  { age: 12, city: 'Rio de Janeiro', state: 'RJ', reason: 'age_twelve_needs_review' },
-  { age: 16, city: 'São Paulo', state: 'SP', reason: 'minor_individual_region_not_verified' },
-  { age: 16, city: 'Niterói', state: null, reason: 'minor_individual_region_not_verified' },
-])('does not invent individual minor eligibility at age $age in $city ($state)', ({ age, city, state, reason }) => {
+  { age: 12, city: 'Rio de Janeiro', state: 'RJ', field: 'neighborhood' },
+  { age: 16, city: 'São Paulo', state: 'SP', field: 'neighborhood' },
+  { age: 16, city: 'Niterói', state: null, field: 'hasCurrentPlan' },
+  { age: 15, city: 'Ipatinga', state: 'MG', field: 'hasCurrentPlan' },
+  { age: 10, city: 'Ipatinga', state: 'MG', field: 'hasCurrentPlan' },
+])('qualifies a minor without making eligibility decisions at age $age in $city ($state)', ({ age, city, state, field }) => {
   const msgs = [message('Tenho ' + age + ' anos em ' + city, 1)];
   const data = {
     beneficiaryCount: 1, beneficiaries: [{ id: 'minor', label: 'beneficiário', age }],
@@ -191,7 +193,7 @@ test.each([
   };
   const stateV2 = mergeInterpretation(initialState(), interpretation(data, msgs), msgs, date);
   expect(decide(stateV2, noInterpretation)).toMatchObject({
-    action: 'handoff', reason, handoffCode: 'PRECISA_HUMANO',
+    action: 'ask', field, handoffCode: null,
   });
 });
 
@@ -213,14 +215,14 @@ test('single 13-17-year-old with unknown residence is asked for city before geog
   expect(decide(state, noInterpretation)).toMatchObject({ action: 'ask', field: 'city' });
 });
 
-test('multiple minor lives in RJ go to a broker rather than assuming an individual contract', () => {
+test('multiple minor lives aged 12 or above in RJ continue qualification without eligibility assumptions', () => {
   const msgs = [message('Só meus dois filhos de 15 e 17 em Niterói RJ', 1)];
   const state = mergeInterpretation(initialState(), interpretation({
     beneficiaryCount: 2, beneficiaries: [{ id: 'a', label: 'filho', age: 15 },
       { id: 'b', label: 'filho', age: 17 }], city: 'Niterói', state: 'RJ', companyPresence: 'no',
   }, msgs), msgs, date);
   expect(decide(state, noInterpretation)).toMatchObject({
-    action: 'handoff', reason: 'multiple_minor_contract_needs_review',
+    action: 'ask', field: 'hasCurrentPlan', handoffCode: null,
   });
 });
 
@@ -233,7 +235,7 @@ test('a child under 12 accompanied by an adult is not blocked by the minor-only 
   expect(decide(state, noInterpretation)).toMatchObject({ action: 'ask', reason: 'optional_information' });
 });
 
-test('a concrete price or coverage request bypasses optional questionnaire fields when essentials are known', () => {
+test('a concrete price or coverage request does not bypass useful qualification questions', () => {
   const msgs = [message('Somos dois, 60 e 67, em Porto Alegre, Sarandi, temos CNPJ', 1)];
   const state = mergeInterpretation(initialState(), interpretation({
     beneficiaryCount: 2, beneficiaries: [{ id: 'one', label: 'titular', age: 60 },
@@ -244,7 +246,7 @@ test('a concrete price or coverage request bypasses optional questionnaire field
   for (const question of ['Gostaria de saber qual seria o valir para nos dois', 'O que esse plano cobre?']) {
     const parsed = prioritizeProductQuestion(noInterpretation, [message(question, 2)]);
     expect(parsed.question?.topic).toMatch(/price|network/);
-    expect(decide(state, parsed)).toMatchObject({ action: 'complete', handoffCode: 'QUALIFICACAO_COMPLETA' });
+    expect(decide(state, parsed)).toMatchObject({ action: 'ask', field: 'hasCurrentPlan', handoffCode: null });
   }
   const missing = structuredClone(state);
   delete missing.facts.city;

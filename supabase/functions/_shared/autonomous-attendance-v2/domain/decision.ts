@@ -1,6 +1,6 @@
 import { confirmed, FIELDS, type Field, type Interpretation, type V2State } from './state.ts';
 import { capitalState } from './location.ts';
-import { needsAdultParticipant } from './adult-participation.ts';
+import { hasUnaccompaniedChildUnder12, needsAdultParticipant } from './adult-participation.ts';
 
 export type Decision = { action: 'ask' | 'clarify' | 'answer' | 'handoff' | 'complete'; field: Field | null;
   reason: string; missing: Field[]; handoffCode: 'QUALIFICACAO_COMPLETA' | 'PRECISA_HUMANO' | 'RECUSOU_COTACAO' | null };
@@ -27,7 +27,11 @@ export function hasNamedCareFacility(state: V2State): boolean {
 }
 
 export function requirements(state: V2State): Field[] {
-  const required: Field[] = ['beneficiaryCount', 'beneficiaries', 'city', 'companyPresence'];
+  const required: Field[] = ['beneficiaryCount', 'beneficiaries', 'city'];
+  const company = state.facts.companyPresence;
+  const companyUnavailable = company && ['unknown', 'declined'].includes(company.status)
+    && (state.asked.companyPresence ?? 0) > 0 && company.evidence.some((item) => item.source === 'conversation' && item.quote.trim());
+  if (!companyUnavailable) required.push('companyPresence');
   if (capitalState(confirmed(state, 'city') ?? '') && !hasNamedCareFacility(state)) required.push('neighborhood');
   const lives = confirmed(state, 'beneficiaries');
   if (!lives?.length || lives.some((life) => life.age === null) || lives.length !== confirmed(state, 'beneficiaryCount')) {
@@ -38,6 +42,8 @@ export function requirements(state: V2State): Field[] {
     || (field === 'city' && state.facts.state?.status === 'conflict')
     || (field === 'beneficiaries' && (!lives?.length || lives.some((life) => life.age === null)
       || lives.length !== confirmed(state, 'beneficiaryCount'))));
+  if (hasUnaccompaniedChildUnder12(state) && confirmed(state, 'city') && !confirmed(state, 'state') && state.facts.state?.status !== 'conflict'
+    && (state.asked.state ?? 0) === 0) missing.push('state');
   if (needsAdultParticipant(state)) missing.push('adultParticipation');
   return missing;
 }
@@ -45,11 +51,20 @@ export function requirements(state: V2State): Field[] {
 /** Useful commercial context is offered once and never becomes a completion prerequisite. */
 function optionalQuestions(state: V2State): Field[] {
   const fields: Field[] = ['hasCurrentPlan'];
+  // Ask the amount early when savings are the declared purpose, never as a gate.
+  if (confirmed(state, 'hasCurrentPlan') === 'yes' && confirmed(state, 'intent') === 'reduce_cost') fields.push('currentMonthlyPremium');
   if (confirmed(state, 'cancelledPreviousPlan') === 'yes') fields.push('previousOperator', 'cancellationReason');
   fields.push('goal');
   if (confirmed(state, 'hasCurrentPlan') === 'yes') fields.push('currentOperator');
-  if (confirmed(state, 'companyPresence') === 'yes') fields.push('companyNumber');
-  return fields.filter((field) => !state.facts[field] && (state.asked[field] ?? 0) === 0);
+  if (confirmed(state, 'companyPresence') === 'yes') {
+    if (confirmed(state, 'companyHolder') === 'third_party') {
+      fields.push('companyHolderParticipates');
+      if (confirmed(state, 'companyHolderParticipates') === 'no') fields.push('companyLink');
+    }
+    fields.push('companyNumber');
+  }
+  if (confirmed(state, 'hasCurrentPlan') === 'yes') fields.push('currentPlanName', 'currentMonthlyPremium');
+  return [...new Set(fields)].filter((field) => !state.facts[field] && (state.asked[field] ?? 0) === 0);
 }
 
 export function decide(state: V2State, interpretation: Interpretation, options: { customerAlreadyAssisted?: boolean; customerNeedResolved?: boolean; previousQuestionOverlapped?: boolean } = {}): Decision {
@@ -73,66 +88,56 @@ export function decide(state: V2State, interpretation: Interpretation, options: 
     const explicit = interpretation.signals.some(({ quote }) => /\b(?:nao quero (?:a |uma )?cotacao|nao tenho interesse (?:na cotacao|em contratar)|desisti (?:da cotacao|de contratar))\b/.test(
       quote.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()));
     const optionalFieldRefusal = interpretation.observations.some((item) => ['declined', 'unknown'].includes(item.status)
-      && ['hasCurrentPlan', 'goal', 'currentOperator', 'previousOperator', 'cancellationReason', 'companyNumber'].includes(item.field));
-    if (explicit || (!optionalFieldRefusal && !missing.includes('adultParticipation'))) {
+      && ['companyPresence', 'hasCurrentPlan', 'goal', 'currentOperator', 'previousOperator', 'cancellationReason', 'companyNumber', 'companyHolderParticipates', 'companyLink', 'currentPlanName', 'currentMonthlyPremium'].includes(item.field));
+    const answeredQualification = interpretation.observations.some((item) => item.status === 'confirmed' && ['beneficiaries', 'beneficiaryCount', 'companyPresence', 'companyHolder', 'companyHolderParticipates', 'companyLink', 'hasCurrentPlan'].includes(item.field));
+    if (explicit || (!optionalFieldRefusal && !answeredQualification && !missing.includes('adultParticipation'))) {
       return make('handoff', explicit ? 'customer_declined_quotation' : 'refusal_needs_review');
     }
   }
   if (interpretation.irritated) return make('handoff', 'conversation_friction');
-  const lives = confirmed(state, 'beneficiaries');
-  const declaredCount = confirmed(state, 'beneficiaryCount');
   if (missing.includes('adultParticipation')) {
     const attempts = state.asked.adultParticipation ?? 0;
     if (options.previousQuestionOverlapped && state.lastQuestion === 'adultParticipation') return make('answer', 'acknowledge_overlapping_message');
     if (attempts >= 2) return make('handoff', 'question_attempts_exhausted');
     return make(attempts ? 'clarify' : 'ask', attempts ? 'previous_question_unresolved' : 'adult_required_to_continue', 'adultParticipation');
   }
-  // Individual plans for ages 13-17 are confirmed only in RJ. Do not extrapolate
-  // to other states, to age 12, or to a group of minors on a single contract.
-  if (lives?.length && lives.length === declaredCount && lives.every((life) => life.age !== null && life.age < 18)) {
-    if (lives.some((life) => life.age === 12)) return make('handoff', 'age_twelve_needs_review');
-    if (declaredCount !== 1) return make('handoff', 'multiple_minor_contract_needs_review');
-    const residenceState = confirmed(state, 'state');
-    if (residenceState !== 'RJ' && (residenceState !== null || confirmed(state, 'city') !== null)) {
-      return make('handoff', 'minor_individual_region_not_verified');
-    }
-    // When residence is still unknown, collect city before checking eligibility.
-    // A single 13-17-year-old in confirmed RJ follows ordinary qualification.
-  }
   const productQuestion = interpretation.question !== null && interpretation.question.topic !== 'general';
-  if (state.facts.state?.status === 'conflict') return (state.asked.city ?? 0) >= 2
-    ? make('handoff', 'unresolved_conflict') : make('clarify', 'conflicting_evidence', 'city');
-  const conflict = missing.find((field) => state.facts[field]?.status === 'conflict');
-  if (conflict) return (state.asked[conflict] ?? 0) >= 2 ? make('handoff', 'unresolved_conflict') : make('clarify', 'conflicting_evidence', conflict);
-  const unavailable = missing.find((field) => ['unknown', 'declined'].includes(state.facts[field]?.status ?? ''));
-  if (unavailable) return (state.asked[unavailable] ?? 0) >= 2
-    ? make('handoff', 'essential_information_unavailable') : make('clarify', 'essential_information_needed', unavailable);
+  if (missing.includes('state')) return make('ask', 'required_information', 'state');
+  const remaining = missing.filter((field) => (state.asked[field] ?? 0) < 2);
+  if (state.facts.state?.status === 'conflict' && remaining.includes('city')) return make('clarify', 'conflicting_evidence', 'city');
+  const conflict = remaining.find((field) => state.facts[field]?.status === 'conflict');
+  if (conflict) return make('clarify', 'conflicting_evidence', conflict);
+  const unavailable = remaining.find((field) => ['unknown', 'declined'].includes(state.facts[field]?.status ?? ''));
+  if (unavailable) return make('clarify', 'essential_information_needed', unavailable);
   if (interpretation.question && !productQuestion) return make('answer', 'general_guidance');
-  if (missing.length > 0) {
+  if (remaining.length > 0) {
     // A late webhook must not make the bot repeat a question sent after
     // the customer wrote that message. The next real reply can answer it.
     if (options.previousQuestionOverlapped && state.lastQuestion && missing.includes(state.lastQuestion)) {
       return make('answer', 'acknowledge_overlapping_message');
     }
     // Semantics chooses priority inside backend-calculated needs, never adds arbitrary questions.
-    const unasked = missing.filter((field) => (state.asked[field] ?? 0) === 0);
-    const candidates = unasked.length ? unasked : missing;
+    const unasked = remaining.filter((field) => (state.asked[field] ?? 0) === 0);
+    const candidates = unasked.length ? unasked : remaining;
     const adultQualification = confirmed(state, 'adultParticipation') === 'yes'
-      ? (['beneficiaries', 'city', 'neighborhood', 'companyPresence'] as const).find((field) => missing.includes(field)) : undefined;
+      ? (['beneficiaries', 'city', 'neighborhood', 'companyPresence'] as const).find((field) => remaining.includes(field)) : undefined;
     const field = adultQualification ?? (candidates.includes('neighborhood') ? 'neighborhood'
       : interpretation.suggestedField && candidates.includes(interpretation.suggestedField) ? interpretation.suggestedField : candidates[0]);
     if ((state.asked[field] ?? 0) >= 2) return make('handoff', 'question_attempts_exhausted', field);
     if ((state.asked[field] ?? 0) > 0) return make('clarify', 'previous_question_unresolved', field);
     return make('ask', 'required_information', field);
   }
-  // Product questions belong to the broker. Once essentials are collected, pass the qualified lead on.
-  if (productQuestion) return make('complete', 'initial_qualification_validated');
-  // An individual quote does not need the number of a company the customer happens to own.
+  // Offer remaining useful context even when a required field cannot be obtained.
   const optional = optionalQuestions(state).filter((field) => field !== 'companyNumber' || confirmed(state, 'targetModality') !== 'pf');
   if (optional.length) {
     const cancellationFollowup = optional.find((field) => field === 'previousOperator' || field === 'cancellationReason');
     return make('ask', 'optional_information', cancellationFollowup ?? (interpretation.suggestedField && optional.includes(interpretation.suggestedField)
       ? interpretation.suggestedField : optional[0]));
+  }
+  if (missing.length) {
+    if (state.facts.state?.status === 'conflict' || missing.some((field) => state.facts[field]?.status === 'conflict')) return make('handoff', 'unresolved_conflict');
+    if (missing.some((field) => ['unknown', 'declined'].includes(state.facts[field]?.status ?? ''))) return make('handoff', 'essential_information_unavailable');
+    return make('handoff', 'question_attempts_exhausted');
   }
   return make('complete', 'initial_qualification_validated');
 }

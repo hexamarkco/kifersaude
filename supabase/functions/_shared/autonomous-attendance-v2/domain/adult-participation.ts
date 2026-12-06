@@ -1,10 +1,15 @@
 import { confirmed, validValue, type Beneficiary, type Interpretation, type Observation, type V2Message, type V2State } from './state.ts';
 
-export function needsAdultParticipant(state: V2State): boolean {
+export function hasUnaccompaniedChildUnder12(state: V2State): boolean {
   const lives = confirmed(state, 'beneficiaries');
   return !!lives && lives.length === confirmed(state, 'beneficiaryCount')
     && lives.every(({ age }) => age !== null && age < 18)
     && lives.some(({ age }) => age !== null && age < 12);
+}
+
+/** The only commercial rule applied automatically is the confirmed RJ rule. */
+export function needsAdultParticipant(state: V2State): boolean {
+  return confirmed(state, 'state') === 'RJ' && hasUnaccompaniedChildUnder12(state);
 }
 
 const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -15,7 +20,8 @@ function directParticipationAnswer(text: string): 'yes' | 'no' | null {
   if (/^(?:sim|quero|pode (?:me incluir|incluir (?:eu|me))|(?:eu )?(?:tambem )?(?:entro|vou entrar|quero entrar)(?: (?:junto|com (?:ele|ela|eles|elas)))?)(?:[,. ]+(?:tenho )?\d{2,3}(?: anos)?)?$/.test(answer)) return 'yes';
   const refused = /^(?:nao(?:[,. ]+(?:eu )?(?:nao )?)?(?:quero(?: entrar| participar| incluir (?:um )?adulto)?|vou(?: entrar)?|entro)?|prefiro nao(?: entrar)?)(?: junto| com (?:ele|ela|eles|elas))?(?:[,. ]+obrigad[oa])?$/.test(answer);
   const childOnly = /^(?:nao[,. ]+)?(?:so|apenas|somente) (?:(?:para|pra|pro|pra o|pra a) )?(?:meu filho|minha filha|ele|ela|a crianca)(?:[,. ]+obrigad[oa])?$/.test(answer);
-  if (refused || childOnly) return 'no';
+  const nobody = /^(?:nao[, .]+)?(?:nao (?:quero|vou) (?:incluir|colocar) (?:mais )?ninguem|ninguem (?:vai entrar|entra|vai participar)|nao (?:vai entrar|entra) ninguem|ninguem|sem adulto)(?:[,. ]+obrigad[oa])?$/.test(answer);
+  if (refused || childOnly || nobody) return 'no';
   return null;
 }
 

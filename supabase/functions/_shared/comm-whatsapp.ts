@@ -2845,6 +2845,9 @@ export async function resolveVerifiedWhapiDirectIdentity(params: {
       // The cache-only LID lookup may be empty. A sender phone lets the
       // provider look up the opposite direction, then we require both sides.
       const reverse = await resolveWhapiPhoneToLid({ token: params.token, chatId: hintedPhoneChatId });
+      if (reverse && reverse !== lidChatId) {
+        return { verified: false, lidChatId, phoneChatId: hintedPhoneChatId, phone: '', reason: 'reverse_mismatch' };
+      }
       if (reverse === lidChatId) {
         phone = await resolveWhapiLidToPhone({ token: params.token, chatId: lidChatId });
         const hintKeys = new Set(getCommWhatsAppPhoneLookupKeys(extractPhoneFromChatId(hintedPhoneChatId)));
@@ -4392,6 +4395,39 @@ export type SyncWhapiDirectChatMessagesResult = {
 // Nucleo compartilhado de sincronizacao de historico por conversa, usado tanto
 // pela recuperacao manual de um unico chat (comm-whatsapp-sync-chat) quanto
 // pela sincronizacao em lote de todo o inbox (comm-whatsapp-sync-all-chats).
+/**
+ * A direct history page may already carry the real phone chat ID even when
+ * the requested LID cannot be resolved by the contacts API. Route only an
+ * entirely consistent page with an explicit inbound sender; this is message
+ * routing evidence, not a verified LID alias and never authorizes a merge.
+ */
+function getExplicitHistoryPhoneRoute(
+  messages: readonly Record<string, unknown>[],
+  ownPhoneNumber: string | null,
+): string {
+  const explicitPhone = (value: unknown): string => {
+    const raw = toTrimmedString(value);
+    return /^\+?\d{10,15}(?:@(?:s\.whatsapp\.net|c\.us))?$/i.test(raw)
+      ? normalizeWhapiPhoneChatId(raw) : '';
+  };
+  const ownKeys = new Set(getCommWhatsAppPhoneLookupKeys(ownPhoneNumber));
+  let target = '';
+  let inboundConfirmed = false;
+  for (const message of messages) {
+    const phone = explicitPhone(message.chat_id);
+    if (!phone || (target && target !== phone)) return '';
+    if (getCommWhatsAppPhoneLookupKeys(phone).some((key) => ownKeys.has(key))) return '';
+    target = phone;
+    if (message.from_me === false) {
+      if (explicitPhone(message.from) !== target) return '';
+      inboundConfirmed = true;
+    } else if (message.from_me !== true) {
+      return '';
+    }
+  }
+  return inboundConfirmed ? target : '';
+}
+
 export async function syncWhapiDirectChatMessages(
   supabaseAdmin: SupabaseClient,
   params: SyncWhapiDirectChatMessagesParams,
@@ -4473,9 +4509,25 @@ export async function syncWhapiDirectChatMessages(
     phoneDigits = identity.phone;
   } else if (isWhapiLidChatId(externalChatId)) {
     phoneDigits = '';
+    if (identity && identity.reason !== 'reverse_mismatch') {
+      const explicitPhoneChatId = getExplicitHistoryPhoneRoute(messagePage.messages, channel.phone_number);
+      if (explicitPhoneChatId && (!identity.phoneChatId || identity.phoneChatId === explicitPhoneChatId)) {
+        const phoneRoute = await resolveCommWhatsAppCanonicalChatRoute(supabaseAdmin, {
+          channelId: channel.id,
+          externalChatId: explicitPhoneChatId,
+        });
+        // Do not create or associate a contact based on this fallback, and
+        // do not route into a chat under an existing identity conflict.
+        if (phoneRoute.chatId && !phoneRoute.identityConflict && !phoneRoute.deletedAt
+          && normalizeWhapiPhoneChatId(phoneRoute.externalChatId) === explicitPhoneChatId) {
+          canonicalExternalChatId = explicitPhoneChatId;
+          phoneDigits = extractPhoneFromChatId(explicitPhoneChatId);
+        }
+      }
+    }
   }
 
-  let whapiName = await fetchWhapiChatName({ token, chatId: externalChatId }).catch(() => '');
+  let whapiName = await fetchWhapiChatName({ token, chatId: canonicalExternalChatId }).catch(() => '');
   if (
     whapiName &&
     channel.connected_user_name &&
@@ -4677,7 +4729,11 @@ export async function syncWhapiDirectChatMessages(
       createdBy: null,
       source: toTrimmedString(message.source) || null,
       senderName: getDirectChatDisplayNameCandidate(message, direction) || (direction === 'outbound' ? displayName : whapiName) || null,
-      senderPhone: direction === 'outbound' ? channel.phone_number || null : phoneDigits,
+      senderPhone: direction === 'outbound' ? channel.phone_number || null : (
+        phoneDigits || extractPhoneFromChatId(getWhapiInboundPhoneHint([{
+          direction, metadata: { from: message.from },
+        }], channel.phone_number)) || null
+      ),
       statusUpdatedAt: messageAt,
       errorMessage: null,
       mediaId: mediaMeta.mediaId,
@@ -4689,7 +4745,9 @@ export async function syncWhapiDirectChatMessages(
       mediaCaption: mediaMeta.mediaCaption,
       metadata: {
         from_me: message.from_me === true,
-        chat_id: externalChatId,
+        chat_id: toTrimmedString(message.chat_id) || externalChatId,
+        ...(toTrimmedString(message.chat_id) && toTrimmedString(message.chat_id) !== externalChatId
+          ? { history_requested_chat_id: externalChatId } : {}),
         from: toTrimmedString(message.from) || null,
         from_name: toTrimmedString(message.from_name) || null,
         chat_name: toTrimmedString(message.chat_name) || null,

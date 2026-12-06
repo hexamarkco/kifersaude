@@ -201,6 +201,7 @@ test('a sender hint that maps to another LID is never accepted as identity proof
   const identity = await resolveVerifiedWhapiDirectIdentity({ token: 'test', chatId: '4372276707388@lid', phoneHint: '5521979005603' });
   assert.equal(identity.verified, false);
   assert.equal(identity.phone, '');
+  assert.equal(identity.reason, 'reverse_mismatch');
   assert.equal(requests.length, 2);
 });
 

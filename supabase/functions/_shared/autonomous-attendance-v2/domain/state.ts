@@ -17,8 +17,14 @@ export type Values = {
   companyType: 'mei' | 'cnpj';
   companyNumber: string;
   companyOpenedAt: string;
+  companyHolder: 'self' | 'beneficiary' | 'third_party';
+  companyHolderRelation: string;
+  companyHolderParticipates: 'yes' | 'no';
+  companyLink: string;
   hasCurrentPlan: 'yes' | 'no';
   currentOperator: string;
+  currentPlanName: string;
+  currentMonthlyPremium: string;
   cancelledPreviousPlan: 'yes' | 'no';
   previousOperator: string;
   cancellationReason: string;
@@ -58,7 +64,8 @@ export type V2State = {
   historyPartial: boolean;
 };
 export const FIELDS: Field[] = ['intent', 'goal', 'beneficiaryCount', 'beneficiaries', 'adultParticipation', 'city', 'neighborhood', 'state', 'companyPresence',
-  'companyType', 'companyNumber', 'companyOpenedAt', 'hasCurrentPlan', 'currentOperator', 'cancelledPreviousPlan', 'previousOperator',
+  'companyType', 'companyNumber', 'companyOpenedAt', 'companyHolder', 'companyHolderRelation', 'companyHolderParticipates', 'companyLink',
+  'hasCurrentPlan', 'currentOperator', 'currentPlanName', 'currentMonthlyPremium', 'cancelledPreviousPlan', 'previousOperator',
   'cancellationReason', 'currentModality', 'targetModality', 'preferences'];
 export const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 240;
@@ -72,7 +79,8 @@ export function validValue(field: Field, value: unknown): boolean {
       && (life.age === null || (Number.isInteger(life.age) && Number(life.age) >= 0 && Number(life.age) <= 120)))
     && new Set(value.map((life) => life.id)).size === value.length;
   if (field === 'preferences') return Array.isArray(value) && value.length <= 20 && value.every(text);
-  if (field === 'adultParticipation' || field === 'companyPresence' || field === 'hasCurrentPlan' || field === 'cancelledPreviousPlan') return value === 'yes' || value === 'no';
+  if (field === 'adultParticipation' || field === 'companyPresence' || field === 'hasCurrentPlan' || field === 'cancelledPreviousPlan' || field === 'companyHolderParticipates') return value === 'yes' || value === 'no';
+  if (field === 'companyHolder') return ['self', 'beneficiary', 'third_party'].includes(String(value));
   if (field === 'companyType') return value === 'mei' || value === 'cnpj';
   if (field === 'companyNumber') return text(value) && value.length <= 40;
   if (field === 'currentModality') return ['pf', 'company', 'collective'].includes(String(value));
@@ -87,7 +95,7 @@ export const confirmed = <K extends Field>(state: V2State, field: K): Values[K] 
   return fact?.status === 'confirmed' && validValue(field, fact.value) ? fact.value as Values[K] : null;
 };
 
-const IMPLIED_ANSWERS = [['companyType', 'companyPresence'], ['currentOperator', 'hasCurrentPlan']] as const;
+const IMPLIED_ANSWERS = [['companyType', 'companyPresence'], ['companyHolder', 'companyPresence'], ['companyNumber', 'companyPresence'], ['currentOperator', 'hasCurrentPlan'], ['currentPlanName', 'hasCurrentPlan'], ['currentMonthlyPremium', 'hasCurrentPlan']] as const;
 function repairEmptyConflicts(state: V2State): V2State {
   for (const field of FIELDS) {
     const fact = state.facts[field];

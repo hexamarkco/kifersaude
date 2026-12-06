@@ -96,19 +96,26 @@ export const confirmed = <K extends Field>(state: V2State, field: K): Values[K] 
   return fact?.status === 'confirmed' && validValue(field, fact.value) ? fact.value as Values[K] : null;
 };
 
-/** Never introduce third-party company ownership based on a generic yes or family composition.
- * Only accept conversational evidence that identifies someone else's company.
- */
+/** Only accept conversational evidence identifying someone else's company. */
 export function mentionsThirdPartyCompany(value: string): boolean {
   const text = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const relation = '(?:minh[ao]|meu|seu|sua|um|uma|outro|outra) (?:irmao|irma|espos[ao]|marido|mulher|companheir[ao]|mae|pai|filh[ao]|avo|net[ao]|ti[ao]|prim[ao]|sogr[ao]|cunhad[ao]|amig[ao]|parent[e]?|familiar|soci[ao]|empregador[a]?|patr[ao]|pessoa)';
   const company = '(?:cnpj|mei|empresa)';
   const third = '(?:terceir[oa]s?|outra pessoa|alguem(?: da familia)?|familiar(?:es)?|parentes?|' + relation + ')';
   return new RegExp('\\b' + company + '\\b.{0,45}\\b(?:d[aeo]s? |pertence a |em nome d[aeo]s? )' + third + '\\b').test(text)
-    || new RegExp('\\b' + company + '\\b.{0,15}\\b(?:d[aeo]s?) (?:[a-z]{2,})(?:[ .,!]|$)').test(text) &&
-       /\b(?:cnpj|mei|empresa)\s+(?:e\s+)?(?:do|da|de)\s+(?!meu\b|minha\b|seu\b|sua\b|mim\b|proprio\b|propria\b|saude\b|plano\b|numero\b|mei\b|cnpj\b|empresa\b|contratacao\b|cotacao\b)[a-z]{2,}\b/.test(text)
+    || /\b(?:cnpj|mei|empresa)\s+(?:e\s+)?(?:do|da|de)\s+(?!meu\b|minha\b|seu\b|sua\b|mim\b|proprio\b|propria\b|saude\b|plano\b|numero\b|mei\b|cnpj\b|empresa\b|contratacao\b|cotacao\b)[a-z]{2,}\b/.test(text)
     || new RegExp('\\b' + third + '\\b.{0,25}\\b(?:tem|possui|possue|e titular d[eo]|e dona? d[eo]) (?:um |uma |o |a )?' + company + '\\b').test(text)
-    || new RegExp('^(?:sim[, ]+|(?:e )?d[aeo] )' + relation + '[.! ]* [['companyType', 'companyPresence'], ['companyHolder', 'companyPresence'], ['companyNumber', 'companyPresence'], ['currentOperator', 'hasCurrentPlan'], ['currentPlanName', 'hasCurrentPlan'], ['currentMonthlyPremium', 'hasCurrentPlan']] as const;
+    || new RegExp('^(?:sim[, ]+|(?:e )?d[aeo] )' + relation + '[.! ]*$').test(text)
+    || new RegExp('^' + relation + ' (?:tem|possui)[.! ]*$').test(text);
+}
+
+export function hasDeclaredThirdPartyCompany(state: V2State): boolean {
+  return confirmed(state, 'companyHolder') === 'third_party'
+    && ['companyHolder', 'companyHolderRelation', 'companyPresence', 'companyType', 'companyNumber'].some(field =>
+      state.facts[field as Field]?.evidence.some(e => e.source === 'conversation' && mentionsThirdPartyCompany(e.quote)));
+}
+
+const IMPLIED_ANSWERS = [['companyType', 'companyPresence'], ['companyHolder', 'companyPresence'], ['companyNumber', 'companyPresence'], ['currentOperator', 'hasCurrentPlan'], ['currentPlanName', 'hasCurrentPlan'], ['currentMonthlyPremium', 'hasCurrentPlan']] as const;
 function repairEmptyConflicts(state: V2State): V2State {
   for (const field of FIELDS) {
     const fact = state.facts[field];

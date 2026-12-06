@@ -79,6 +79,7 @@ export function validateWrittenReply(raw: string, state: V2State, decision: Deci
       throw new Error('Explique a participação do adulto e pergunte se a pessoa gostaria de entrar junto.');
     }
   }
+  if (decision.reason === 'conversation_friction' && /\b(?:conferir|verificar|analisar|avaliar)\b/.test(normalized)) throw new Error('Peça desculpas pela confusão sem anunciar revisão do caso.');
   if (decision.reason === 'adult_participation_declined' && /\b(?:avaliacao|encaminh\w*|transfer\w*)\b/.test(normalized)) {
     throw new Error('Encerre com cordialidade após a recusa de participação.');
   }
@@ -406,7 +407,7 @@ export function preserveDentalPlanAnswer(
   observations.push({ ...evidence, field: 'hasDentalPlan', value: 'yes', status: 'confirmed' });
   const onlyDental = /(?:^|[ ,])(?:so|somente|apenas)(?: |$)|^nao[, ]+/.test(normalizeCustomerText(dental.content));
   if (!laterMedical) observations.push({ ...evidence, field: 'hasCurrentPlan', value: onlyDental ? 'no' : null, status: onlyDental ? 'confirmed' : 'unknown', correction: onlyDental });
-  return { ...interpretation, observations, quoteDeclined: false };
+  return { ...interpretation, observations, quoteDeclined: interpretation.quoteDeclined && interpretation.signals.some(signal => signal.messageId !== dental.id) };
 }
 
 export async function runV2Turn(params: {
@@ -423,7 +424,11 @@ export async function runV2Turn(params: {
     recentMessages: previous.cursor === null ? params.messages : params.messages.slice(-16),
     newMessages: fresh,
   };
-  const raw = await params.generate({ stage: 'interpret', systemPrompt: INTERPRETER_PROMPT, userPrompt: JSON.stringify(request),
+  // An explicit exit does not depend on the model being available or recognizing it.
+  const latestLead = fresh.filter(message => message.role === 'lead').at(-1);
+  const explicitExit = !!latestLead && isExplicitAttendanceExit(latestLead.content);
+  const raw = explicitExit ? JSON.stringify({ observations: [], humanRequested: false, quoteDeclined: false,
+    irritated: false, question: null, suggestedField: null, signals: [] }) : await params.generate({ stage: 'interpret', systemPrompt: INTERPRETER_PROMPT, userPrompt: JSON.stringify(request),
     validate: (candidate) => { parseInterpretation(candidate, fresh); } });
   const extracted = prioritizeProductQuestion(preserveExplicitAgeList(
     preserveSoloBeneficiary(normalizeContextualAgeAnswer(parseInterpretation(raw, fresh), fresh, lastAi, previous), fresh, previous),
@@ -435,8 +440,7 @@ export async function runV2Turn(params: {
     // A question already sent about the child does not count against collecting the adult's age.
     delete state.asked.beneficiaries;
   }
-  const latestLead = fresh.filter(message => message.role === 'lead').at(-1);
-  const decision = decide(state, interpretation, { customerRequestedExit: !!latestLead && isExplicitAttendanceExit(latestLead.content),
+  const decision = decide(state, interpretation, { customerRequestedExit: explicitExit,
     companyIdentityQuestion: !!latestLead && isCompanyIdentityQuestion(latestLead.content), customerAlreadyAssisted: isAlreadyAssistedResponse(fresh),
     customerNeedResolved: isResolvedNeedResponse(fresh, lastAi),
     previousQuestionOverlapped: isOverlappingPreviousQuestion(fresh, lastAi, previous) });

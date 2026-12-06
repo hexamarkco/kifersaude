@@ -22,6 +22,7 @@ export type Values = {
   companyHolderParticipates: 'yes' | 'no';
   companyLink: string;
   hasCurrentPlan: 'yes' | 'no';
+  hasDentalPlan: 'yes' | 'no';
   currentOperator: string;
   currentPlanName: string;
   currentMonthlyPremium: string;
@@ -65,7 +66,7 @@ export type V2State = {
 };
 export const FIELDS: Field[] = ['intent', 'goal', 'beneficiaryCount', 'beneficiaries', 'adultParticipation', 'city', 'neighborhood', 'state', 'companyPresence',
   'companyType', 'companyNumber', 'companyOpenedAt', 'companyHolder', 'companyHolderRelation', 'companyHolderParticipates', 'companyLink',
-  'hasCurrentPlan', 'currentOperator', 'currentPlanName', 'currentMonthlyPremium', 'cancelledPreviousPlan', 'previousOperator',
+  'hasCurrentPlan', 'hasDentalPlan', 'currentOperator', 'currentPlanName', 'currentMonthlyPremium', 'cancelledPreviousPlan', 'previousOperator',
   'cancellationReason', 'currentModality', 'targetModality', 'preferences'];
 export const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 240;
@@ -79,7 +80,7 @@ export function validValue(field: Field, value: unknown): boolean {
       && (life.age === null || (Number.isInteger(life.age) && Number(life.age) >= 0 && Number(life.age) <= 120)))
     && new Set(value.map((life) => life.id)).size === value.length;
   if (field === 'preferences') return Array.isArray(value) && value.length <= 20 && value.every(text);
-  if (field === 'adultParticipation' || field === 'companyPresence' || field === 'hasCurrentPlan' || field === 'cancelledPreviousPlan' || field === 'companyHolderParticipates') return value === 'yes' || value === 'no';
+  if (field === 'adultParticipation' || field === 'companyPresence' || field === 'hasCurrentPlan' || field === 'hasDentalPlan' || field === 'cancelledPreviousPlan' || field === 'companyHolderParticipates') return value === 'yes' || value === 'no';
   if (field === 'companyHolder') return ['self', 'beneficiary', 'third_party'].includes(String(value));
   if (field === 'companyType') return value === 'mei' || value === 'cnpj';
   if (field === 'companyNumber') return text(value) && value.length <= 40;

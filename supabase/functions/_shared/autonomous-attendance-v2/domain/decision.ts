@@ -64,15 +64,23 @@ function optionalQuestions(state: V2State): Field[] {
     fields.push('companyNumber');
   }
   if (confirmed(state, 'hasCurrentPlan') === 'yes') fields.push('currentPlanName', 'currentMonthlyPremium');
-  return [...new Set(fields)].filter((field) => !state.facts[field] && (state.asked[field] ?? 0) === 0);
+  return [...new Set(fields)].filter((field) => {
+    // A dental-only answer is not an answer about medical coverage. Offer one
+    // distinct clarification, then respect silence/refusal as with other optional fields.
+    if (field === 'hasCurrentPlan' && confirmed(state, 'hasDentalPlan') === 'yes'
+      && confirmed(state, 'hasCurrentPlan') === null && state.facts.hasCurrentPlan?.status !== 'declined'
+      && (state.asked.hasCurrentPlan ?? 0) < 2) return true;
+    return !state.facts[field] && (state.asked[field] ?? 0) === 0;
+  });
 }
 
-export function decide(state: V2State, interpretation: Interpretation, options: { customerAlreadyAssisted?: boolean; customerNeedResolved?: boolean; previousQuestionOverlapped?: boolean } = {}): Decision {
+export function decide(state: V2State, interpretation: Interpretation, options: { customerAlreadyAssisted?: boolean; customerNeedResolved?: boolean; previousQuestionOverlapped?: boolean; customerRequestedExit?: boolean; companyIdentityQuestion?: boolean } = {}): Decision {
   const missing = requirements(state);
   const make = (action: Decision['action'], reason: string, field: Field | null = null): Decision => ({
     action, field: action === 'ask' || action === 'clarify' ? field : null, reason, missing,
     handoffCode: handoffCodeForDecision(action, reason),
   });
+  if (options.customerRequestedExit) return make('handoff', 'customer_requested_exit');
   // A courteous "I'm already talking to someone" ends the bot's questioning,
   // but must not mark the lead as Perdido or invent a quotation refusal.
   if (options.customerAlreadyAssisted) return make('handoff', 'customer_already_assisted');
@@ -94,6 +102,7 @@ export function decide(state: V2State, interpretation: Interpretation, options: 
       return make('handoff', explicit ? 'customer_declined_quotation' : 'refusal_needs_review');
     }
   }
+  if (options.companyIdentityQuestion) return make('answer', 'company_identity');
   if (interpretation.irritated) return make('handoff', 'conversation_friction');
   if (missing.includes('adultParticipation')) {
     const attempts = state.asked.adultParticipation ?? 0;
@@ -129,6 +138,9 @@ export function decide(state: V2State, interpretation: Interpretation, options: 
   }
   // Offer remaining useful context even when a required field cannot be obtained.
   const optional = optionalQuestions(state).filter((field) => field !== 'companyNumber' || confirmed(state, 'targetModality') !== 'pf');
+  if (optional.includes('hasCurrentPlan') && confirmed(state, 'hasDentalPlan') === 'yes' && confirmed(state, 'hasCurrentPlan') === null) {
+    return make('ask', 'optional_information', 'hasCurrentPlan');
+  }
   if (optional.length) {
     const cancellationFollowup = optional.find((field) => field === 'previousOperator' || field === 'cancellationReason');
     return make('ask', 'optional_information', cancellationFollowup ?? (interpretation.suggestedField && optional.includes(interpretation.suggestedField)

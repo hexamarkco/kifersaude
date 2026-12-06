@@ -5,7 +5,7 @@ import { runV2Turn, stateAfterSend } from '../autonomous-attendance-v2/domain/tu
 import { date, interpretation, message } from './fixtures/autonomous-v2-scenarios.ts';
 
 const stateFor = (values: Partial<Values>) => {
-  const msgs = [message('Dados informados pelo cliente')];
+  const msgs = [message(values.companyHolder === 'third_party' ? 'O CNPJ é da minha irmã' : 'Dados informados pelo cliente')];
   return mergeInterpretation(initialState(), interpretation(values, msgs), msgs, date);
 };
 const empty = interpretation({}, [message('Ok')]);

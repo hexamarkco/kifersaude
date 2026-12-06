@@ -1,4 +1,4 @@
-import { confirmed, FIELDS, type Field, type Interpretation, type V2State } from './state.ts';
+import { confirmed, FIELDS, hasDeclaredThirdPartyCompany, type Field, type Interpretation, type V2State } from './state.ts';
 import { capitalState } from './location.ts';
 import { hasUnaccompaniedChildUnder12, needsAdultParticipant } from './adult-participation.ts';
 
@@ -57,7 +57,7 @@ function optionalQuestions(state: V2State): Field[] {
   fields.push('goal');
   if (confirmed(state, 'hasCurrentPlan') === 'yes') fields.push('currentOperator');
   if (confirmed(state, 'companyPresence') === 'yes') {
-    if (confirmed(state, 'companyHolder') === 'third_party') {
+    if (hasDeclaredThirdPartyCompany(state)) {
       fields.push('companyHolderParticipates');
       if (confirmed(state, 'companyHolderParticipates') === 'no') fields.push('companyLink');
     }
@@ -160,6 +160,7 @@ export function assertDecision(state: V2State, decision: Decision): void {
   if (decision.reason === 'adult_participation_declined' && (decision.handoffCode !== 'RECUSOU_COTACAO'
     || !needsAdultParticipant(state) || state.lastQuestion !== 'adultParticipation' || !(state.asked.adultParticipation ?? 0)
     || confirmed(state, 'adultParticipation') !== 'no')) throw new Error('Encerramento sem recusa de participação confirmada.');
+  if (['companyHolderParticipates', 'companyLink'].includes(decision.field ?? '') && !hasDeclaredThirdPartyCompany(state)) throw new Error('CNPJ de terceiro sem declaração do cliente.');
   if ((decision.action === 'ask' || decision.action === 'clarify') && (!decision.field
     || (decision.action === 'ask' && !requirements(state).includes(decision.field)
       && !(decision.reason === 'optional_information' && optionalQuestions(state).includes(decision.field))))) throw new Error('Pergunta sem pendência válida.');

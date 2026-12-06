@@ -24,7 +24,8 @@ test('grouping restores split turns for the cooldown without crossing inbound or
 
 test('the cloud candidate pins the same model and reviewed style version as the local bench', () => {
   expect(V2_MODEL_PROFILE).toMatchObject({ model: 'gpt-6-luna', reasoningEffort: 'medium' });
-  expect(V2_STYLE_LIBRARY.version).toBe('kifer-human-546c3e1ad04e');
+  expect(V2_STYLE_LIBRARY.version).toBe('kifer-human-2026-12-06-own-company');
+  expect(V2_STYLE_LIBRARY.examples.filter(example => example.field === 'companyPresence').map(example => example.text)).toEqual(['Você possui CNPJ ou MEI?', 'Você possui CNPJ ou MEI?']);
   expect(V2_STYLE_LIBRARY.examples).toHaveLength(17);
 });
 test.each([

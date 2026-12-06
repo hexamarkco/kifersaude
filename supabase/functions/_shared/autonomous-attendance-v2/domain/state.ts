@@ -106,7 +106,7 @@ export function mentionsThirdPartyCompany(value: string): boolean {
   const third = '(?:terceir[oa]s?|outra pessoa|alguem(?: da familia)?|familiar(?:es)?|parentes?|' + relation + ')';
   return new RegExp('\\b' + company + '\\b.{0,45}\\b(?:d[aeo]s? |pertence a |em nome d[aeo]s? )' + third + '\\b').test(text)
     || new RegExp('\\b' + company + '\\b.{0,15}\\b(?:d[aeo]s?) (?:[a-z]{2,})(?:[ .,!]|$)').test(text) &&
-       /\b(?:cnpj|mei|empresa)\s+(?:e\s+)?(?:do|da|de)\s+(?!meu\b|minha\b|mim\b|saude\b|plano\b|numero\b|mei\b|cnpj\b|empresa\b|contratacao\b|cotacao\b)[a-z]{2,}\b/.test(text)
+       /\b(?:cnpj|mei|empresa)\s+(?:e\s+)?(?:do|da|de)\s+(?!meu\b|minha\b|seu\b|sua\b|mim\b|proprio\b|propria\b|saude\b|plano\b|numero\b|mei\b|cnpj\b|empresa\b|contratacao\b|cotacao\b)[a-z]{2,}\b/.test(text)
     || new RegExp('\\b' + third + '\\b.{0,25}\\b(?:tem|possui|possue|e titular d[eo]|e dona? d[eo]) (?:um |uma |o |a )?' + company + '\\b').test(text)
     || new RegExp('^(?:sim[, ]+|(?:e )?d[aeo] )' + relation + '[.! ]* [['companyType', 'companyPresence'], ['companyHolder', 'companyPresence'], ['companyNumber', 'companyPresence'], ['currentOperator', 'hasCurrentPlan'], ['currentPlanName', 'hasCurrentPlan'], ['currentMonthlyPremium', 'hasCurrentPlan']] as const;
 function repairEmptyConflicts(state: V2State): V2State {

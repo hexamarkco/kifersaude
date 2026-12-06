@@ -1,11 +1,11 @@
 import type { RuntimeModelProfile } from '../ai-router.ts';
 import { readStyleLibrary } from './domain/style.ts';
 
-export const V2_DEPLOYMENT_VERSION = 'kifer-v2-2026-12-06.2';
+export const V2_DEPLOYMENT_VERSION = 'kifer-v2-2026-12-06.3';
 export const V2_MODEL_PROFILE: RuntimeModelProfile = { version: V2_DEPLOYMENT_VERSION, model: 'gpt-6-luna', reasoningEffort: 'medium' };
 export const V2_ADVISOR_NAME = 'Luiza Kifer';
 export const V2_STYLE_LIBRARY = readStyleLibrary({
-  "version": "kifer-human-546c3e1ad04e",
+  "version": "kifer-human-2026-12-06-own-company",
   "examples": [
     {
       "id": "style-d88e1f210a6d",
@@ -40,7 +40,7 @@ export const V2_STYLE_LIBRARY = readStyleLibrary({
     {
       "id": "style-ae2739ce69d9",
       "field": "companyPresence",
-      "text": "Você possui CNPJ ou MEI ativo?",
+      "text": "Você possui CNPJ ou MEI?",
       "audience": "individual"
     },
     {
@@ -88,7 +88,7 @@ export const V2_STYLE_LIBRARY = readStyleLibrary({
     {
       "id": "style-cdd7ab10b606",
       "field": "companyPresence",
-      "text": "E ela tem CNPJ ou MEI ativo? Pergunto porque, dependendo disso, consigo verificar mais opções de plano para ela.",
+      "text": "Você possui CNPJ ou MEI?",
       "audience": "any"
     },
     {

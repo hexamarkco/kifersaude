@@ -375,7 +375,7 @@ export default function LandingScreen() {
                 <Text className="lp-signature">Luíza Kifer · Kifer Saúde</Text>
               </div>
               <div className="lp-closing-actions">
-                <LinkButton href="#cotacao" size="lg" className="lp-button lp-button-light">
+                <LinkButton href="#cotacao" size="lg" className="lp-button lp-button-light lp-closing-quote">
                   Quero minha cotação
                 </LinkButton>
                 <LinkButton

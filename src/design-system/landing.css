@@ -642,6 +642,10 @@
     flex: 1 1 100%;
     align-self: stretch;
   }
+  /* No celular a barra fixa já oferece a cotação; o fechamento fica só com o WhatsApp. */
+  .painel-theme.kifer-ds.kifer-landing.lp-page .lp-closing-actions .lp-closing-quote {
+    display: none;
+  }
   .painel-theme.kifer-ds.kifer-landing.lp-page .lp-footer {
     padding-bottom: 104px;
   }

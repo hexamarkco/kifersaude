@@ -1,11 +1,6 @@
-import { TextLink } from "../../../design-system";
-import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useId, useState } from "react";
 import { ArrowUpRight, Menu } from "lucide-react";
-import { homeNavigation } from "../domain/homeContent";
-import HomeBrand from "./home/HomeBrand";
-
 import {
-  Button,
   DialogTitle,
   Drawer,
   DrawerBody,
@@ -13,32 +8,23 @@ import {
   DrawerHeader,
   IconButton,
   LinkButton,
+  TextLink,
 } from "../../../design-system";
-
-const navigationItems = homeNavigation;
+import {
+  QUOTE_PATH,
+  publicNavigation,
+  type PublicPage,
+} from "../domain/homeContent";
+import HomeBrand from "./home/HomeBrand";
 
 type PublicHomeHeaderProps = {
-  blogActive?: boolean;
-  onNavigate?: (section: string) => void;
-  onRequestQuote?: () => void;
+  current?: PublicPage;
 };
 
-export default function PublicHomeHeader({
-  blogActive = false,
-  onNavigate,
-  onRequestQuote,
-}: PublicHomeHeaderProps) {
+/** Cabeçalho do site institucional: cada item leva a uma página própria. */
+export default function PublicHomeHeader({ current }: PublicHomeHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
-  const afterMenuClose = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    if (menuOpen) return;
-    // The drawer restores focus and the scrollbar before measuring the anchor.
-    const action = afterMenuClose.current;
-    afterMenuClose.current = null;
-    action?.();
-  }, [menuOpen]);
 
   useEffect(() => {
     const desktop = window.matchMedia?.("(min-width: 851px)");
@@ -50,64 +36,43 @@ export default function PublicHomeHeader({
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, []);
 
-  const closeMenuAndRun = (action: () => void) => {
-    if (menuOpen) {
-      afterMenuClose.current = action;
-      setMenuOpen(false);
-    } else action();
-  };
-
-  const navigate = (event: MouseEvent<HTMLAnchorElement>, section: string) => {
-    if (section === "blog" || !onNavigate) return;
-    event.preventDefault();
-    closeMenuAndRun(() => onNavigate(section));
-  };
-
-  const requestQuote = () => {
-    if (onRequestQuote) closeMenuAndRun(onRequestQuote);
-  };
-  const homeSectionHref = (section: string) => section === "blog" ? "/blog" : `${onNavigate ? "" : "/"}#${section}`;
+  const links = publicNavigation.map(({ page, href, label }) => (
+    <TextLink
+      key={page}
+      href={href}
+      aria-current={current === page ? "page" : undefined}
+      onClick={() => setMenuOpen(false)}
+    >
+      {label}
+    </TextLink>
+  ));
 
   return (
     <>
       <header className="header" id="topo">
         <div className="wrap">
           <TextLink
-            href={onNavigate ? "#topo" : "/"}
-            onClick={(event) => navigate(event, "topo")}
+            href="/"
             aria-label="Kifer Saúde, início"
+            aria-current={current === "inicio" ? "page" : undefined}
             className="header-brand"
           >
             <HomeBrand />
           </TextLink>
 
-          <nav aria-label="Navegação principal">
-            {navigationItems.map(({ section, label }) => (
-              <TextLink
-                key={section}
-                href={homeSectionHref(section)}
-                aria-current={blogActive && section === "blog" ? "location" : undefined}
-                onClick={(event) => navigate(event, section)}
-              >
-                {label}
-              </TextLink>
-            ))}
-          </nav>
+          <nav aria-label="Navegação principal">{links}</nav>
 
           <div className="header-actions">
-            {onRequestQuote ? <Button
-              type="button"
+            <LinkButton
+              href={QUOTE_PATH}
               variant="primary"
               size="lg"
               className="button"
-              onClick={requestQuote}
+              aria-current={current === "cotacao" ? "page" : undefined}
             >
               Quero uma cotação
               <ArrowUpRight aria-hidden="true" />
-            </Button> : <LinkButton href="/#cotacao" variant="primary" size="lg" className="button">
-              Quero uma cotação
-              <ArrowUpRight aria-hidden="true" />
-            </LinkButton>}
+            </LinkButton>
             <div className="header-toggle">
               <IconButton
                 type="button"
@@ -142,30 +107,26 @@ export default function PublicHomeHeader({
             aria-label="Navegação móvel"
             className="kds-public-mobile-navigation"
           >
-            {navigationItems.map(({ section, label }) => (
-              <TextLink
-                key={section}
-                href={homeSectionHref(section)}
-                aria-current={blogActive && section === "blog" ? "location" : undefined}
-                onClick={(event) => navigate(event, section)}
-              >
-                {label}
-              </TextLink>
-            ))}
+            <TextLink
+              href="/"
+              aria-current={current === "inicio" ? "page" : undefined}
+              onClick={() => setMenuOpen(false)}
+            >
+              Início
+            </TextLink>
+            {links}
           </nav>
         </DrawerBody>
         <DrawerFooter>
-          {onRequestQuote ? <Button
-            type="button"
+          <LinkButton
+            href={QUOTE_PATH}
             variant="primary"
             size="lg"
-            fullWidth
-            onClick={requestQuote}
+            className="w-full"
+            onClick={() => setMenuOpen(false)}
           >
-            Cotação grátis
-          </Button> : <LinkButton href="/#cotacao" variant="primary" size="lg" className="w-full">
-            Cotação grátis
-          </LinkButton>}
+            Quero uma cotação
+          </LinkButton>
         </DrawerFooter>
       </Drawer>
     </>

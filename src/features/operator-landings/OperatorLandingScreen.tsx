@@ -87,7 +87,7 @@ function OperatorLandingNotFound() {
             <Text className="text-sm font-bold uppercase tracking-[0.18em] text-[color:var(--brand-primary)]">Página não encontrada</Text>
             <Heading family="display" level={1} className="mt-4 font-[var(--font-display)] text-4xl font-semibold text-[color:var(--text-primary)]">Vamos encontrar o plano certo para você.</Heading>
             <Text className="mt-5 text-lg leading-relaxed text-[color:var(--text-secondary)]">A operadora informada não está disponível nesta arquitetura. A Kifer pode ajudar a comparar as opções atuais.</Text>
-            <LinkButton href="/#cotacao" size="lg" className="mt-8">
+            <LinkButton href="/cotacao" size="lg" className="mt-8">
               Pedir uma cotação
               <ArrowRight className="kds-control-icon" aria-hidden="true" />
             </LinkButton>

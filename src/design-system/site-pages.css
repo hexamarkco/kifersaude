@@ -1,0 +1,177 @@
+/* Páginas do site institucional (planos, sobre, dúvidas, cotação) e blocos novos da home. */
+.painel-theme.kifer-ds.kifer-landing .site-intro {
+  padding: 72px 0 8px;
+}
+.painel-theme.kifer-ds.kifer-landing .site-intro h1 {
+  max-width: 780px;
+  font-size: clamp(34px, 4.4vw, 56px);
+  line-height: 1.1;
+}
+.painel-theme.kifer-ds.kifer-landing .site-intro .lead {
+  max-width: 640px;
+  margin-top: 20px;
+  font-size: 16px;
+}
+
+/* Apresentação curta da Luíza na home */
+.painel-theme.kifer-ds.kifer-landing .site-teaser-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 64px;
+  align-items: center;
+}
+.painel-theme.kifer-ds.kifer-landing .site-teaser-photo {
+  height: 420px;
+  overflow: hidden;
+  border-radius: var(--landing-radius);
+}
+.painel-theme.kifer-ds.kifer-landing .site-teaser .lead {
+  max-width: 520px;
+  margin: 18px 0 26px;
+}
+
+/* /planos */
+.painel-theme.kifer-ds.kifer-landing .site-plans {
+  padding-top: 56px;
+}
+.painel-theme.kifer-ds.kifer-landing .site-plans-list {
+  display: grid;
+  gap: 72px;
+}
+.painel-theme.kifer-ds.kifer-landing .site-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 56px;
+  align-items: start;
+  scroll-margin-top: 110px;
+}
+.painel-theme.kifer-ds.kifer-landing .site-plan:nth-child(even) .site-plan-photo {
+  order: 2;
+}
+.painel-theme.kifer-ds.kifer-landing .site-plan-photo {
+  height: 380px;
+  overflow: hidden;
+  border-radius: var(--landing-radius);
+}
+.painel-theme.kifer-ds.kifer-landing .site-plan-body .lead {
+  margin: 16px 0 10px;
+  font-size: 15px;
+  color: var(--landing-ink);
+}
+.painel-theme.kifer-ds.kifer-landing .site-plan-who {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--landing-muted);
+}
+.painel-theme.kifer-ds.kifer-landing .site-plan-checks-title {
+  margin: 26px 0 12px;
+  font-size: 17px;
+}
+.painel-theme.kifer-ds.kifer-landing .site-plan-checks {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 26px;
+  font-size: 14px;
+}
+.painel-theme.kifer-ds.kifer-landing .site-plan-checks li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.painel-theme.kifer-ds.kifer-landing .site-plan-checks svg {
+  margin-top: 2px;
+  color: var(--landing-action);
+}
+.painel-theme.kifer-ds.kifer-landing .site-operators {
+  background: var(--landing-surface);
+  border-block: 1px solid var(--landing-border);
+  scroll-margin-top: 90px;
+}
+.painel-theme.kifer-ds.kifer-landing .site-operators-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+}
+.painel-theme.kifer-ds.kifer-landing .site-operator {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  padding: 20px;
+  border: 1px solid var(--landing-border);
+  border-radius: 12px;
+  background: var(--landing-canvas);
+  transition: border-color 0.2s ease;
+}
+.painel-theme.kifer-ds.kifer-landing .site-operator:hover {
+  border-color: var(--landing-action);
+}
+.painel-theme.kifer-ds.kifer-landing .site-operator-logo {
+  display: flex;
+  align-items: center;
+  height: 40px;
+}
+.painel-theme.kifer-ds.kifer-landing .site-operator-logo img {
+  width: auto;
+  max-width: 140px;
+  height: 32px;
+  object-fit: contain;
+}
+.painel-theme.kifer-ds.kifer-landing .site-operator-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.painel-theme.kifer-ds.kifer-landing .site-operator-name svg {
+  width: 16px;
+  height: 16px;
+  color: var(--landing-action);
+}
+.painel-theme.kifer-ds.kifer-landing .site-operators-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 40px;
+  padding-top: 28px;
+  border-top: 1px solid var(--landing-border);
+  font-size: 15px;
+}
+
+@media (max-width: 850px) {
+  .painel-theme.kifer-ds.kifer-landing .site-intro {
+    padding-top: 44px;
+  }
+  .painel-theme.kifer-ds.kifer-landing .site-teaser-grid,
+  .painel-theme.kifer-ds.kifer-landing .site-plan {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .painel-theme.kifer-ds.kifer-landing .site-plan:nth-child(even) .site-plan-photo {
+    order: 0;
+  }
+  .painel-theme.kifer-ds.kifer-landing .site-teaser-photo,
+  .painel-theme.kifer-ds.kifer-landing .site-plan-photo {
+    height: 260px;
+  }
+  .painel-theme.kifer-ds.kifer-landing .site-plans-list {
+    gap: 56px;
+  }
+  .painel-theme.kifer-ds.kifer-landing .site-operators-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Na página de cotação o formulário vem logo depois do título. */
+  .painel-theme.kifer-ds.kifer-landing.site-quote-page .quote-photo,
+  .painel-theme.kifer-ds.kifer-landing.site-quote-page .quote-photo-note {
+    display: none;
+  }
+  .painel-theme.kifer-ds.kifer-landing .site-operators-cta .button,
+  .painel-theme.kifer-ds.kifer-landing .home-blog-all {
+    width: 100%;
+    justify-content: center;
+  }
+}

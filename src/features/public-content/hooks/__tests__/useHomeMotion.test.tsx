@@ -177,17 +177,15 @@ motionTest(
     }
   },
 );
-test("all three audience actions retain their contract profiles", () => {
-  const profiles: string[] = [];
-  const view = render(
-    <HomeAudience onQuote={(profile) => profiles.push(profile)} />,
-  );
+test("all three audience paths lead to their profile on the plans page", () => {
+  const view = render(<HomeAudience />);
   try {
-    for (const action of view.container.querySelectorAll<HTMLAnchorElement>(
-      ".profile a",
-    ))
-      act(() => action.click());
-    assert.deepEqual(profiles, ["PF", "MEI", "CNPJ"]);
+    assert.deepEqual(
+      [...view.container.querySelectorAll<HTMLAnchorElement>(".profile a")].map(
+        (action) => action.getAttribute("href"),
+      ),
+      ["/planos#pessoa-fisica", "/planos#mei", "/planos#empresas"],
+    );
   } finally {
     view.unmount();
   }

@@ -42,8 +42,11 @@ type QuoteFeedback = {
 } | null;
 
 /** Homepage controller: keeps the existing public-lead-submit contract and age rules. */
-export function useHomeQuote() {
-  const [values, setValues] = useState(initialValues);
+export function useHomeQuote(initialContractType: ContractKind = "PF") {
+  const [values, setValues] = useState<QuoteValues>(() => ({
+    ...initialValues,
+    tipoContratacao: initialContractType,
+  }));
   const [ageCounts, setAgeCounts] = useState(createInitialAgeRangeCounts);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<QuoteFeedback>(null);

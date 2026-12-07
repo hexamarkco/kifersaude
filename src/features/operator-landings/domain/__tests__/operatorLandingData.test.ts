@@ -36,5 +36,5 @@ test('operator repository resolves only known slugs and preserves quote attribut
   assert.equal(getOperatorLandingBySlug('nao-existe'), null);
   assert.equal(getOperatorLandingByPath('amil', 'pme'), null);
   assert.equal(getOperatorLandingByPath('amil')?.path, '/planos/amil');
-  assert.equal(getOperatorQuotePath('porto-saude'), '/?operadora=porto-saude#cotacao');
+  assert.equal(getOperatorQuotePath('porto-saude'), '/cotacao?operadora=porto-saude');
 });

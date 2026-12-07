@@ -2,29 +2,24 @@ import { Instagram, Mail, MessageCircle } from "lucide-react";
 import { TextLink, Heading, Text } from "../../../../design-system";
 import { siteConfig } from "../../../../config/site";
 import {
+  audienceAnchor,
   buildHomeWhatsAppUrl,
-  homeNavigation,
-  type ContractKind,
+  publicNavigation,
 } from "../../domain/homeContent";
 import HomeBrand from "./HomeBrand";
 
-export default function HomeFooter({
-  onQuote,
-}: {
-  onQuote?: (kind: ContractKind) => void;
-}) {
+export default function HomeFooter() {
   const profiles = [
     ["PF", "Pessoa física e família"],
     ["MEI", "Planos para MEI"],
     ["CNPJ", "Pequenas empresas"],
   ] as const;
-  const homepagePrefix = onQuote ? "" : "/";
   return (
     <footer className="footer">
       <div className="wrap">
         <div className="footer-grid">
           <div className="footer-brand">
-            <TextLink href={onQuote ? "#topo" : "/"} aria-label="Kifer Saúde, início">
+            <TextLink href="/" aria-label="Kifer Saúde, início">
               <HomeBrand />
             </TextLink>
             <Text>
@@ -38,11 +33,14 @@ export default function HomeFooter({
               Explore a Kifer
             </Heading>
             <ul>
-              {homeNavigation.map(({ section, label }) => (
-                <li key={section}>
-                  <TextLink href={section === "blog" ? "/blog" : `${homepagePrefix}#${section}`}>{label}</TextLink>
+              {publicNavigation.map(({ page, href, label }) => (
+                <li key={page}>
+                  <TextLink href={href}>{label}</TextLink>
                 </li>
               ))}
+              <li>
+                <TextLink href="/cotacao">Pedir cotação</TextLink>
+              </li>
             </ul>
           </nav>
           <nav aria-label="Planos por perfil">
@@ -52,20 +50,11 @@ export default function HomeFooter({
             <ul>
               {profiles.map(([kind, label]) => (
                 <li key={kind}>
-                  <TextLink
-                    href={onQuote ? "#cotacao" : "/#para-quem"}
-                    onClick={(event) => {
-                      if (!onQuote) return;
-                      event.preventDefault();
-                      onQuote(kind);
-                    }}
-                  >
-                    {label}
-                  </TextLink>
+                  <TextLink href={`/planos#${audienceAnchor(kind)}`}>{label}</TextLink>
                 </li>
               ))}
               <li>
-                <TextLink href={`${homepagePrefix}#operadoras`}>Conheça as operadoras</TextLink>
+                <TextLink href="/planos#operadoras">Conheça as operadoras</TextLink>
               </li>
             </ul>
           </nav>

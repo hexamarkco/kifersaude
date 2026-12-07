@@ -23,23 +23,7 @@ function setupHeader() {
     configurable: true,
     value: () => media,
   });
-  const navigated: string[] = [];
-  const callbackOverflowStates: string[] = [];
-  let quoteRequestCount = 0;
-  const onNavigate = (section: string) => {
-    navigated.push(section);
-    callbackOverflowStates.push(document.body.style.overflow);
-  };
-  const onRequestQuote = () => {
-    quoteRequestCount += 1;
-    callbackOverflowStates.push(document.body.style.overflow);
-  };
-  const view = render(
-    <PublicHomeHeader
-      onNavigate={onNavigate}
-      onRequestQuote={onRequestQuote}
-    />,
-  );
+  const view = render(<PublicHomeHeader current="planos" />);
   const trigger = view.container.querySelector<HTMLButtonElement>(
     '[aria-label="Abrir menu"]',
   );
@@ -47,11 +31,6 @@ function setupHeader() {
   return {
     ...view,
     trigger,
-    navigated,
-    callbackOverflowStates,
-    get quoteRequestCount() {
-      return quoteRequestCount;
-    },
     resizeToDesktop: () => {
       media.matches = true;
       desktopChanged?.();
@@ -65,29 +44,32 @@ function setupHeader() {
   };
 }
 
-test("uses the official KS signature and preserves navigation and quote action", () => {
+test("uses the official KS signature and links to the site pages", () => {
   const view = setupHeader();
   try {
     const brand = view.container.querySelector(
       '[aria-label="Kifer Saúde, início"]',
     );
+    assert.equal(brand?.getAttribute("href"), "/");
     const wordmark = brand?.querySelector('[role="img"]');
     assert.equal(wordmark?.getAttribute("aria-label"), "Kifer Saúde");
     assert.equal(wordmark?.textContent, "KiferSaúde");
     assert.ok(wordmark?.querySelector("svg.kds-public-brand-mark"));
-    const links = [...view.container.querySelectorAll("nav a")];
+    const links = [...view.container.querySelectorAll<HTMLAnchorElement>("nav a")];
     assert.deepEqual(
-      links.map((link) => link.textContent),
-      ["Para quem é", "Como funciona", "Sobre a Luíza", "Blog", "Dúvidas"],
+      links.map((link) => [link.textContent, link.getAttribute("href")]),
+      [
+        ["Planos", "/planos"],
+        ["Sobre a Luíza", "/sobre"],
+        ["Conteúdo", "/blog"],
+        ["Dúvidas", "/duvidas"],
+      ],
     );
-    act(() => (links[1] as HTMLAnchorElement).click());
-    assert.deepEqual(view.navigated, ["como-funciona"]);
-    act(() =>
-      view.container
-        .querySelector<HTMLButtonElement>(".kds-button-primary")
-        ?.click(),
+    assert.equal(links[0].getAttribute("aria-current"), "page");
+    assert.equal(
+      view.container.querySelector(".kds-button-primary")?.getAttribute("href"),
+      "/cotacao",
     );
-    assert.equal(view.quoteRequestCount, 1);
   } finally {
     view.unmount();
   }
@@ -145,32 +127,22 @@ test("mobile menu traps keyboard focus and restores focus and scrolling on Escap
   }
 });
 
-test("mobile navigation, quote action and resizing close the menu", () => {
+test("mobile navigation and resizing close the menu", () => {
   const view = setupHeader();
-  const previousOverflow = document.body.style.overflow;
   try {
     act(() => view.trigger.click());
+    const mobileLinks = [
+      ...document.body.querySelectorAll<HTMLAnchorElement>(
+        '[aria-label="Navegação móvel"] a',
+      ),
+    ].map((link) => link.getAttribute("href"));
+    assert.deepEqual(mobileLinks, ["/", "/planos", "/sobre", "/blog", "/duvidas"]);
     act(() =>
       document.body
-        .querySelector<HTMLAnchorElement>(
-          '[aria-label="Navegação móvel"] a[href="#duvidas"]',
-        )
-        ?.click(),
+        .querySelector<HTMLAnchorElement>('[aria-label="Navegação móvel"] a[href="/duvidas"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
     );
-    assert.deepEqual(view.navigated, ["duvidas"]);
     assert.equal(document.body.querySelector('[role="dialog"]'), null);
-    act(() => view.trigger.click());
-    act(() =>
-      document.body
-        .querySelector<HTMLButtonElement>('[role="dialog"] .kds-button-primary')
-        ?.click(),
-    );
-    assert.equal(view.quoteRequestCount, 1);
-    assert.equal(document.body.querySelector('[role="dialog"]'), null);
-    assert.deepEqual(view.callbackOverflowStates, [
-      previousOverflow,
-      previousOverflow,
-    ]);
     act(() => view.trigger.click());
     act(() => view.resizeToDesktop());
     assert.equal(document.body.querySelector('[role="dialog"]'), null);

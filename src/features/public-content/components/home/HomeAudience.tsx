@@ -1,12 +1,9 @@
 import { ArrowUpRight, Check } from "lucide-react";
 import { TextLink, Heading, Text, Image } from "../../../../design-system";
-import { homeAudiences, type ContractKind } from "../../domain/homeContent";
+import { audienceAnchor, homeAudiences } from "../../domain/homeContent";
 
-export default function HomeAudience({
-  onQuote,
-}: {
-  onQuote: (kind: ContractKind) => void;
-}) {
+/** Porta de entrada da home: cada perfil leva à explicação na página de planos. */
+export default function HomeAudience() {
   return (
     <section
       className="section audiences"
@@ -62,11 +59,7 @@ export default function HomeAudience({
                 </ul>
                 <TextLink
                   className="text-link"
-                  href="#cotacao"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onQuote(profile.kind);
-                  }}
+                  href={`/planos#${audienceAnchor(profile.kind)}`}
                 >
                   {profile.cta}
                   <ArrowUpRight aria-hidden="true" />

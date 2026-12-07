@@ -4,6 +4,10 @@
  */
 export const indexablePublicRoutes = [
   '/',
+  '/planos',
+  '/sobre',
+  '/duvidas',
+  '/cotacao',
   '/politica-de-privacidade',
   '/planos/amil',
   '/planos/porto-saude',

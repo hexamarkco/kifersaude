@@ -26,13 +26,49 @@ export const WHATSAPP_DEFAULT_MESSAGE =
 export const buildHomeWhatsAppUrl = (message = WHATSAPP_DEFAULT_MESSAGE) =>
   `${siteConfig.whatsappUrl}?text=${encodeURIComponent(message)}`;
 
-export const homeNavigation = [
-  { section: "para-quem", label: "Para quem é" },
-  { section: "como-funciona", label: "Como funciona" },
-  { section: "sobre", label: "Sobre a Luíza" },
-  { section: "blog", label: "Blog" },
-  { section: "duvidas", label: "Dúvidas" },
-] as const;
+export type PublicPage = "inicio" | "planos" | "sobre" | "blog" | "duvidas" | "cotacao";
+
+/** Menu do site institucional: páginas próprias, não trechos da home. */
+export const publicNavigation = [
+  { page: "planos", href: "/planos", label: "Planos" },
+  { page: "sobre", href: "/sobre", label: "Sobre a Luíza" },
+  { page: "blog", href: "/blog", label: "Conteúdo" },
+  { page: "duvidas", href: "/duvidas", label: "Dúvidas" },
+] as const satisfies readonly { page: PublicPage; href: string; label: string }[];
+
+export const QUOTE_PATH = "/cotacao";
+
+export const audienceAnchor = (kind: ContractKind) =>
+  kind === "PF" ? "pessoa-fisica" : kind === "MEI" ? "mei" : "empresas";
+const CONTRACT_KINDS: readonly ContractKind[] = ["PF", "MEI", "CNPJ"];
+
+export const buildQuotePath = (kind?: ContractKind) =>
+  kind ? `${QUOTE_PATH}?perfil=${kind}` : QUOTE_PATH;
+
+export const readQuoteKind = (search: string): ContractKind | null => {
+  const value = new URLSearchParams(search).get("perfil");
+  return CONTRACT_KINDS.find((kind) => kind === value) ?? null;
+};
+
+/** Âncoras antigas da home (anúncios, links salvos) levam às novas páginas. */
+const legacyHomeAnchors: Record<string, string> = {
+  cotacao: QUOTE_PATH,
+  "fale-agora": QUOTE_PATH,
+  conversa: QUOTE_PATH,
+  "para-quem": "/planos",
+  operadoras: "/planos#operadoras",
+  sobre: "/sobre",
+  "quem-somos": "/sobre",
+  "como-funciona": "/sobre#como-funciona",
+  duvidas: "/duvidas",
+  faq: "/duvidas",
+};
+
+export const resolveLegacyHomeAnchor = (hash: string, search = ""): string | null => {
+  const target = legacyHomeAnchors[hash.replace(/^#/, "")];
+  if (!target) return null;
+  return target === QUOTE_PATH && search ? `${QUOTE_PATH}${search}` : target;
+};
 
 export const homePhotos = {
   luizaHero: "/images/home/luiza-opening.webp",

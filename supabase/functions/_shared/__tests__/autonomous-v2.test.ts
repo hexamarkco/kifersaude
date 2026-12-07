@@ -575,7 +575,7 @@ describe('V2 — regressão comercial com intérprete e redator simulados', () =
       v2: { ...decisionTrace(turn.state, turn.decision, 25), ages: confirmed(turn.state, 'beneficiaries')?.map((life) => life.age), text: turn.text,
         invalidCompleteHandoff: turn.decision.handoffCode === 'QUALIFICACAO_COMPLETA' && requirements(turn.state).length > 0 } });
     expect(turn.decision.action).toBe(scenario.action);
-    expect(generate.mock.calls.map(([request]) => request.stage)).toEqual(['interpret', 'write']);
+    expect(generate.mock.calls.map(([request]) => request.stage)).toEqual(turn.decision.field === 'currentMonthlyPremium' ? ['interpret'] : ['interpret', 'write']);
     expect(turn.text).not.toMatch(/[：:—–]|\[\[HANDOFF/);
     expect((turn.text.match(/\?/g) ?? []).length).toBeLessThanOrEqual(1);
     if (turn.decision.handoffCode === 'QUALIFICACAO_COMPLETA') {

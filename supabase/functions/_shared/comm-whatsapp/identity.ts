@@ -174,3 +174,41 @@ export const formatPhoneFromDigits = (digits: string): string => {
 
 export const formatPhoneLabel = (value: unknown): string =>
   formatPhoneFromDigits(normalizeCommWhatsAppPhone(value));
+
+export type HistoricalTextMessage = {
+  id: string;
+  chat_id: string;
+  direction: string;
+  message_at: string;
+  text_content: string | null;
+};
+
+/** Exact, multi-message overlap is a lookup hint, never merge proof. */
+export function getWhapiHistoricalMatchCandidate(
+  sourceChatId: string,
+  source: readonly HistoricalTextMessage[],
+  observed: readonly HistoricalTextMessage[],
+): string {
+  const key = (m: HistoricalTextMessage) => JSON.stringify([m.direction, m.message_at, m.text_content]);
+  const eligible = (m: HistoricalTextMessage) =>
+    (m.direction === 'inbound' || m.direction === 'outbound')
+    && Boolean(m.message_at && m.text_content && m.text_content.trim().length >= 15);
+  const sourceByKey = new Map(source.filter(m => m.chat_id === sourceChatId && eligible(m)).map(m => [key(m), m]));
+  const matches = new Map<string, Map<string, HistoricalTextMessage>>();
+  for (const row of observed) {
+    if (!row.chat_id || row.chat_id === sourceChatId || !eligible(row)) continue;
+    const original = sourceByKey.get(key(row));
+    if (!original) continue;
+    const hits = matches.get(row.chat_id) ?? new Map<string, HistoricalTextMessage>();
+    hits.set(key(original), original);
+    matches.set(row.chat_id, hits);
+  }
+  // Never choose the strongest candidate in an ambiguous history.
+  if (matches.size !== 1) return '';
+  const [chatId, hits] = [...matches.entries()][0];
+  const rows = [...hits.values()];
+  if (rows.filter(m => m.direction === 'inbound').length < 3
+    || rows.filter(m => m.direction === 'outbound').length < 1
+    || new Set(rows.map(m => m.message_at)).size < 4) return '';
+  return chatId;
+}

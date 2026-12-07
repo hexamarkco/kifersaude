@@ -575,7 +575,7 @@ describe('V2 — regressão comercial com intérprete e redator simulados', () =
       v2: { ...decisionTrace(turn.state, turn.decision, 25), ages: confirmed(turn.state, 'beneficiaries')?.map((life) => life.age), text: turn.text,
         invalidCompleteHandoff: turn.decision.handoffCode === 'QUALIFICACAO_COMPLETA' && requirements(turn.state).length > 0 } });
     expect(turn.decision.action).toBe(scenario.action);
-    expect(generate.mock.calls.map(([request]) => request.stage)).toEqual(['interpret', 'write']);
+    expect(generate.mock.calls.map(([request]) => request.stage)).toEqual(turn.decision.field === 'currentMonthlyPremium' ? ['interpret'] : ['interpret', 'write']);
     expect(turn.text).not.toMatch(/[：:—–]|\[\[HANDOFF/);
     expect((turn.text.match(/\?/g) ?? []).length).toBeLessThanOrEqual(1);
     if (turn.decision.handoffCode === 'QUALIFICACAO_COMPLETA') {
@@ -680,11 +680,11 @@ test('unanswered questions get a bounded retry, only sent questions increment th
 });
 
 test('evidence must be literal and come from a new customer message; malformed JSON never reaches the writer', async () => {
-  const msgs = [message('Olá')];
+  const msgs = [message('Quero uma cotação')];
   const fake = interpretation({ companyPresence: 'yes' }, msgs);
   fake.observations[0].quote = 'Tenho MEI';
   expect(() => parseInterpretation(JSON.stringify(fake), msgs)).toThrow();
-  fake.observations[0].quote = 'Olá'; fake.observations[0].messageId = 'nonexistent';
+  fake.observations[0].quote = 'Quero uma cotação'; fake.observations[0].messageId = 'nonexistent';
   expect(() => parseInterpretation(JSON.stringify(fake), msgs)).toThrow();
   const generator = vi.fn(async () => '[[HANDOFF: QUALIFICACAO_COMPLETA]]');
   await expect(runV2Turn({ messages: msgs, previous: initialState(), now: date, configVersion: 25, generate: generator })).rejects.toThrow();

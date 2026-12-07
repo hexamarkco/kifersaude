@@ -70,6 +70,8 @@ function optionalQuestions(state: V2State): Field[] {
     if (field === 'hasCurrentPlan' && confirmed(state, 'hasDentalPlan') === 'yes'
       && confirmed(state, 'hasCurrentPlan') === null && state.facts.hasCurrentPlan?.status !== 'declined'
       && (state.asked.hasCurrentPlan ?? 0) < 2) return true;
+    if (field === 'currentMonthlyPremium') return confirmed(state, field) === null
+      && state.facts[field]?.status !== 'declined' && (state.asked[field] ?? 0) === 0;
     return !state.facts[field] && (state.asked[field] ?? 0) === 0;
   });
 }
@@ -140,6 +142,9 @@ export function decide(state: V2State, interpretation: Interpretation, options: 
   const optional = optionalQuestions(state).filter((field) => field !== 'companyNumber' || confirmed(state, 'targetModality') !== 'pf');
   if (optional.includes('hasCurrentPlan') && confirmed(state, 'hasDentalPlan') === 'yes' && confirmed(state, 'hasCurrentPlan') === null) {
     return make('ask', 'optional_information', 'hasCurrentPlan');
+  }
+  if (optional.includes('currentMonthlyPremium') && confirmed(state, 'intent') === 'reduce_cost') {
+    return make('ask', 'optional_information', 'currentMonthlyPremium');
   }
   if (optional.length) {
     const cancellationFollowup = optional.find((field) => field === 'previousOperator' || field === 'cancellationReason');

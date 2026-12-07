@@ -7,15 +7,15 @@ import {
   MessageCircle,
 } from "lucide-react";
 import {
-  Button,
+  LinkButton,
   TextLink,
   Heading,
   Text,
   Image,
 } from "../../../../design-system";
-import { buildHomeWhatsAppUrl, homePhotos } from "../../domain/homeContent";
+import { buildHomeWhatsAppUrl, homePhotos, QUOTE_PATH } from "../../domain/homeContent";
 
-export function HomeHero({ onQuote }: { onQuote: () => void }) {
+export function HomeHero() {
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="wrap">
@@ -37,10 +37,10 @@ export function HomeHero({ onQuote }: { onQuote: () => void }) {
               as opções e ajuda você a decidir com clareza, no seu tempo.
             </Text>
             <div className="hero-actions">
-              <Button size="lg" className="button" onClick={onQuote}>
+              <LinkButton size="lg" className="button" href={QUOTE_PATH}>
                 Encontrar meu plano
                 <ArrowUpRight aria-hidden="true" />
-              </Button>
+              </LinkButton>
               <TextLink
                 className="text-link"
                 href={buildHomeWhatsAppUrl()}

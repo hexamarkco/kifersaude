@@ -28,28 +28,28 @@ export default function PublicFooter({ onNavigate }: Props) {
             <Heading level={3} size="sm" tone="inverse" className="uppercase tracking-[0.18em] text-[color:var(--accent-gold)]">Links rápidos</Heading>
             <div className="mt-5 space-y-3 text-sm opacity-70">
               <TextLink
-                href="/#para-quem"
+                href="/planos"
                 onClick={onNavigate ? (event) => onNavigate(event, 'para-quem') : undefined}
                 className="block transition-colors hover:text-[color:var(--text-inverse)]"
               >
                 Para quem é
               </TextLink>
               <TextLink
-                href="/#como-funciona"
+                href="/sobre#como-funciona"
                 onClick={onNavigate ? (event) => onNavigate(event, 'como-funciona') : undefined}
                 className="block transition-colors hover:text-[color:var(--text-inverse)]"
               >
                 Como funciona
               </TextLink>
               <TextLink
-                href="/#faq"
+                href="/duvidas"
                 onClick={onNavigate ? (event) => onNavigate(event, 'faq') : undefined}
                 className="block transition-colors hover:text-[color:var(--text-inverse)]"
               >
                 Dúvidas
               </TextLink>
               <TextLink
-                href="/#cotacao"
+                href="/cotacao"
                 onClick={onNavigate ? (event) => onNavigate(event, 'cotacao') : undefined}
                 className="block transition-colors hover:text-[color:var(--text-inverse)]"
               >

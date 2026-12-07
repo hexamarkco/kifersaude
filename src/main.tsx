@@ -21,6 +21,11 @@ import {
   FinanceiroComissoesTab,
   FormPage,
   HomePage,
+  LandingPage,
+  PlansPage,
+  AboutPage,
+  FaqPage,
+  QuotePage,
   PrivacyPolicyPage,
   PublicBlogScreen,
   LeadsManagerWrapper,
@@ -60,17 +65,19 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/" element={<HomePage />} />
             <Route path="/blog" element={<PublicBlogScreen />} />
             <Route path="/blog/:slug" element={<PublicBlogScreen />} />
-            <Route path="/planos" element={<Navigate to="/" replace />} />
+            <Route path="/planos" element={<PlansPage />} />
+            <Route path="/sobre" element={<AboutPage />} />
+            <Route path="/duvidas" element={<FaqPage />} />
+            <Route path="/cotacao" element={<QuotePage />} />
             <Route path="/planos/:slug/:variant" element={<OperatorLandingWrapper />} />
             <Route path="/planos/:slug" element={<OperatorLandingWrapper />} />
-            <Route path="/lp" element={<Navigate to="/" replace />} />
-            <Route path="/lp/*" element={<Navigate to="/" replace />} />
-            <Route path="/cotacao" element={<Navigate to="/" replace />} />
-            <Route path="/operadoras" element={<Navigate to="/" replace />} />
-            <Route path="/como-funciona" element={<Navigate to="/" replace />} />
+            <Route path="/lp" element={<LandingPage />} />
+            <Route path="/lp/*" element={<Navigate to="/lp" replace />} />
+            <Route path="/operadoras" element={<Navigate to="/planos#operadoras" replace />} />
+            <Route path="/como-funciona" element={<Navigate to="/sobre#como-funciona" replace />} />
             <Route path="/depoimentos" element={<Navigate to="/" replace />} />
-            <Route path="/faq" element={<Navigate to="/" replace />} />
-            <Route path="/planos/*" element={<Navigate to="/" replace />} />
+            <Route path="/faq" element={<Navigate to="/duvidas" replace />} />
+            <Route path="/planos/*" element={<Navigate to="/planos" replace />} />
             <Route path="/login" element={<NoIndex><LoginPage /></NoIndex>} />
             <Route path="/links" element={<LinksPage />} />
             <Route path="/forms/:slug" element={<FormPage />} />

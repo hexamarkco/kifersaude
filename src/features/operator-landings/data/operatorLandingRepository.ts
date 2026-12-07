@@ -22,5 +22,5 @@ export function getOperatorLandingPath(slug: string): string {
 }
 
 export function getOperatorQuotePath(slug: string): string {
-  return `/?operadora=${encodeURIComponent(slug)}#cotacao`;
+  return `/cotacao?operadora=${encodeURIComponent(slug)}`;
 }

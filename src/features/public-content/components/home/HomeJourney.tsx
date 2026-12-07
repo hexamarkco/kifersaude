@@ -5,6 +5,7 @@ import {
   buildHomeWhatsAppUrl,
   homePhotos,
   homeSteps,
+  QUOTE_PATH,
 } from "../../domain/homeContent";
 
 export function HomeClarity() {
@@ -62,7 +63,7 @@ export function HomeClarity() {
   );
 }
 
-export function HomeProcess({ onQuote }: { onQuote: () => void }) {
+export function HomeProcess() {
   return (
     <section
       className="section process"
@@ -103,11 +104,7 @@ export function HomeProcess({ onQuote }: { onQuote: () => void }) {
           Pronto para dar o primeiro passo?
           <TextLink
             className="text-link"
-            href="#cotacao"
-            onClick={(event) => {
-              event.preventDefault();
-              onQuote();
-            }}
+            href={QUOTE_PATH}
           >
             Pedir uma cotação
             <ArrowUpRight aria-hidden="true" />

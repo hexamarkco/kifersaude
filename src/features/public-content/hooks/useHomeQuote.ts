@@ -10,6 +10,12 @@ import {
   formatAgeRangeLabel,
   type ContractKind,
 } from "../domain/homeContent";
+import {
+  buildQuoteWhatsAppMessage,
+  normalizeQuoteCity,
+  normalizeQuoteName,
+  normalizeQuotePhone,
+} from "../domain/publicQuote";
 import { toast } from "../../../lib/toast";
 
 type QuoteValues = {
@@ -36,8 +42,11 @@ type QuoteFeedback = {
 } | null;
 
 /** Homepage controller: keeps the existing public-lead-submit contract and age rules. */
-export function useHomeQuote() {
-  const [values, setValues] = useState(initialValues);
+export function useHomeQuote(initialContractType: ContractKind = "PF") {
+  const [values, setValues] = useState<QuoteValues>(() => ({
+    ...initialValues,
+    tipoContratacao: initialContractType,
+  }));
   const [ageCounts, setAgeCounts] = useState(createInitialAgeRangeCounts);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<QuoteFeedback>(null);
@@ -66,13 +75,9 @@ export function useHomeQuote() {
     event.preventDefault();
     if (submittingRef.current) return;
     const form = event.currentTarget;
-    const name = values.nome.trim();
-    const city = values.cidade.trim();
-    const digits = values.telefone.replace(/\D/g, "");
-    const phone =
-      digits.startsWith("55") && digits.length > 11
-        ? digits.slice(2, 13)
-        : digits.slice(0, 11);
+    const name = normalizeQuoteName(values.nome);
+    const city = normalizeQuoteCity(values.cidade);
+    const phone = normalizeQuotePhone(values.telefone);
     const website = new FormData(form).get("website");
     const fail = (message: string, field: string) => {
       setFeedback({ kind: "error", message, field });
@@ -143,13 +148,12 @@ export function useHomeQuote() {
         totalLives === 1
           ? `uma pessoa com ${holderAge} ${holderAge === 1 ? "ano" : "anos"}`
           : `${totalLives} pessoas, sendo ${filledRanges.map(({ range, quantity }) => `${quantity} ${quantity === 1 ? "pessoa" : "pessoas"} na faixa de ${formatAgeRangeLabel(range)}`).join(", ")}`;
-      const message = [
-        "Olá! Acabei de preencher a cotação no site da Kifer.",
-        `Meu nome é ${name}.`,
-        `Minha cidade é ${city}.`,
-        `Quero cotar ${values.tipoContratacao === "PF" ? "como pessoa física" : values.tipoContratacao === "MEI" ? "como MEI" : "para minha empresa"}.`,
-        `O plano será para ${agesText}.`,
-      ].join("\n");
+      const message = buildQuoteWhatsAppMessage({
+        name,
+        city,
+        contractType: values.tipoContratacao,
+        agesText,
+      });
       window.open(
         buildHomeWhatsAppUrl(message),
         "_blank",

@@ -3,7 +3,7 @@ import { Pause, Play } from "lucide-react";
 import { IconButton, Image, Text, TextLink } from "../../../../design-system";
 import { getPartnerLogoLayout, homePartners } from "../../domain/homePartners";
 
-export default function HomePartners({ onQuote }: { onQuote: () => void }) {
+export default function HomePartners() {
   const [paused, setPaused] = useState(false);
   const id = useId();
   const logos = (duplicate: boolean) =>
@@ -21,13 +21,9 @@ export default function HomePartners({ onQuote }: { onQuote: () => void }) {
         <TextLink
           key={partner.label}
           className="logo-item"
-          href="#cotacao"
-          aria-label={`Cotar ${partner.label}`}
+          href="/planos#operadoras"
+          aria-label={`Conhecer opções ${partner.label}`}
           tabIndex={duplicate ? -1 : undefined}
-          onClick={(event) => {
-            event.preventDefault();
-            onQuote();
-          }}
         >
           <span
             className={`logo-crop${partner.variant ? ` logo-${partner.variant}` : ""}`}

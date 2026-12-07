@@ -159,7 +159,7 @@ function ArticleContents({ article }: { article: NonNullable<Awaited<ReturnType<
     </article>
     <aside className="editorial-quote" aria-label="Cotação de plano de saúde">
       <div><Heading family="display" level={2}>Quer comparar suas opções?</Heading><Text>Conte à Kifer quais atendimentos importam para sua rotina no Rio.</Text></div>
-      <LinkButton href="/#cotacao" className="button">Solicitar cotação <ArrowUpRight size={17} aria-hidden="true" /></LinkButton>
+      <LinkButton href="/cotacao" className="button">Solicitar cotação <ArrowUpRight size={17} aria-hidden="true" /></LinkButton>
     </aside>
     {related.status === "ready" && related.data.length > 0 && <section className="editorial-collection" aria-labelledby="blog-related-heading">
       <Heading family="display" level={2} id="blog-related-heading">Continue lendo</Heading>
@@ -189,7 +189,7 @@ export default function PublicBlogScreen() {
   const { slug } = useParams();
   return (
     <PublicShell width="full" className="kifer-landing">
-      <PublicHomeHeader blogActive />
+      <PublicHomeHeader current="blog" />
       {slug ? <BlogArticle slug={slug} /> : <BlogIndex />}
       <HomeFooter />
     </PublicShell>

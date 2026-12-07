@@ -1,6 +1,7 @@
 export type PublicConversionEvent =
   | 'operator_landing_cta_click'
   | 'public_quote_started'
+  | 'public_quote_submitted'
   | 'public_whatsapp_click';
 
 export type PublicConversionParameters = Record<string, string | number | boolean | undefined>;

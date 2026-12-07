@@ -32,7 +32,13 @@ import HomeCityAutocomplete from "./HomeCityAutocomplete";
 
 type Quote = ReturnType<typeof useHomeQuote>;
 
-export default function HomeQuoteForm({ quote }: { quote: Quote }) {
+export default function HomeQuoteForm({
+  quote,
+  headingLevel = 2,
+}: {
+  quote: Quote;
+  headingLevel?: 1 | 2;
+}) {
   const {
     values,
     update,
@@ -54,7 +60,7 @@ export default function HomeQuoteForm({ quote }: { quote: Quote }) {
       <div className="wrap quote-grid">
         <div>
           <Text className="eyebrow">Seu próximo passo</Text>
-          <Heading family="display" id="quote-title">
+          <Heading family="display" level={headingLevel} id="quote-title">
             Vamos encontrar
             <br />o plano que faz
             <br />

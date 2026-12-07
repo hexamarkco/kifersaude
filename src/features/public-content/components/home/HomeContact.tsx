@@ -21,14 +21,14 @@ export function HomeFaq() {
     <section className="section faq" id="duvidas" aria-labelledby="faq-title">
       <div className="wrap faq-grid">
         <div>
-          <Text className="eyebrow">Uma conversa mais clara</Text>
-          <Heading family="display" level={2} id="faq-title">
-            Dúvidas fazem parte.
+          <Text className="eyebrow">Dúvidas frequentes</Text>
+          <Heading family="display" level={1} id="faq-title">
+            Dúvidas sobre plano de saúde.
             <br />A gente explica.
           </Heading>
           <Text className="lead">
-            Algumas respostas para você começar a escolher com mais
-            tranquilidade.
+            Respostas curtas para as perguntas que mais aparecem antes de
+            contratar. Se a sua for diferente, é só chamar no WhatsApp.
           </Text>
           <TextLink
             className="text-link"
@@ -46,7 +46,7 @@ export function HomeFaq() {
               className={open === index ? "faq-item is-open" : "faq-item"}
               key={item.question}
             >
-              <Heading family="display" level={3}>
+              <Heading family="display" level={2}>
                 <Button
                   variant="ghost"
                   fullWidth

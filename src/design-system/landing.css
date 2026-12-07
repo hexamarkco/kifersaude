@@ -48,7 +48,7 @@
   max-width: 580px;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-eyebrow {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -60,7 +60,7 @@
   border-radius: 6px;
   background: var(--lp-soft);
   color: var(--lp-soft-ink);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -128,7 +128,7 @@
   display: flex;
   align-items: center;
   gap: 20px;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 /* Abertura */
@@ -167,7 +167,7 @@
   font-size: 16px;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-hero-card span {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--landing-muted);
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-hero-card .lp-chip-success {
@@ -175,7 +175,7 @@
   border-radius: 6px;
   background: var(--lp-success-soft);
   color: var(--lp-success-ink);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-hero-copy {
@@ -200,7 +200,7 @@
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-proof dd {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--landing-muted);
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-checks {
@@ -208,7 +208,7 @@
   gap: 10px;
   padding-top: 22px;
   border-top: 1px solid var(--landing-border);
-  font-size: 15px;
+  font-size: 16px;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-checks li {
   display: flex;
@@ -226,7 +226,7 @@
   border-block: 1px solid var(--landing-border);
   padding-block: 28px;
   text-align: center;
-  font-size: 13px;
+  font-size: 15px;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-partners ul {
   display: flex;
@@ -290,7 +290,7 @@
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-label {
   margin-bottom: 10px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-kinds {
@@ -325,10 +325,10 @@
   line-height: 1.3;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-kind strong {
-  font-size: 14px;
+  font-size: 16px;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-kind span {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--landing-muted);
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-honeypot {
@@ -363,11 +363,11 @@
   border: 1px solid var(--landing-border);
   border-radius: 12px;
   background: var(--landing-surface);
-  font-size: 14px;
+  font-size: 16px;
   color: var(--lp-text);
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-analysis strong {
-  font-size: 15px;
+  font-size: 16px;
   color: var(--landing-ink);
 }
 
@@ -401,7 +401,7 @@
   border-radius: 8px;
   background: rgba(37, 28, 23, 0.85);
   color: #f5f0e6;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-authority-copy {
@@ -430,7 +430,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-credentials dt {
   font-weight: 600;
@@ -465,7 +465,7 @@
   border: 1px solid var(--landing-border);
   border-radius: 8px;
   background: var(--landing-surface);
-  font-size: 14px;
+  font-size: 16px;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-cards {
   display: grid;
@@ -474,7 +474,7 @@
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-cards blockquote {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--landing-ink);
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-audiences > li {
@@ -505,7 +505,7 @@
   gap: 6px;
   padding-top: 16px;
   border-top: 3px solid var(--landing-action);
-  font-size: 14px;
+  font-size: 16px;
   color: var(--lp-text);
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-steps strong {
@@ -555,7 +555,7 @@
   gap: 12px;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-signature {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
 }
 .painel-theme.kifer-ds.kifer-landing.lp-page .lp-closing-actions {
@@ -673,4 +673,12 @@
     border-color: var(--lp-whatsapp);
     color: #ffffff;
   }
+}
+
+/* Tamanho mínimo de leitura nos rótulos do formulário e na marca. */
+.painel-theme.kifer-ds.kifer-landing.lp-page .lp-form .kds-field .kds-field-label {
+  font-size: 15px;
+}
+.painel-theme.kifer-ds.kifer-landing.lp-page .lp-header .lp-brand .lp-muted {
+  font-size: 14px;
 }

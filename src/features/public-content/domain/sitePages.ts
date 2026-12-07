@@ -66,3 +66,36 @@ export const planProfiles: readonly {
     quoteLabel: "Pedir cotação para empresa",
   },
 ];
+
+/** Atalhos da home para as páginas de consulta do site. */
+export const homePaths: readonly {
+  id: string;
+  title: string;
+  text: string;
+  href: string;
+}[] = [
+  {
+    id: "pessoa-fisica",
+    title: "Para você e sua família",
+    text: "Plano no seu CPF, com rede perto de casa e do trabalho.",
+    href: "/planos#pessoa-fisica",
+  },
+  {
+    id: "mei",
+    title: "Para quem tem MEI",
+    text: "Quando o plano empresarial no CNPJ vale a pena.",
+    href: "/planos#mei",
+  },
+  {
+    id: "empresas",
+    title: "Para pequenas empresas",
+    text: "Benefício de saúde para sócios e funcionários.",
+    href: "/planos#empresas",
+  },
+  {
+    id: "operadoras",
+    title: "Operadoras",
+    text: "O que considerar em cada operadora antes de contratar.",
+    href: "/planos#operadoras",
+  },
+];

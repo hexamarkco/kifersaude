@@ -1,5 +1,5 @@
 import { ArrowUpRight, BookOpen } from "lucide-react";
-import { Heading, Image, LinkButton, Text, TextLink } from "../../../design-system";
+import { Heading, Image, Text, TextLink } from "../../../design-system";
 import { listPublishedArticles, type ArticlePreview } from "../data/publicBlogRepository";
 import { usePublicArticles } from "../hooks/usePublicArticles";
 
@@ -32,26 +32,23 @@ export function ArticleCards({ articles }: { articles: ArticlePreview[] }) {
 
 const loadHomeArticles = (signal: AbortSignal) => listPublishedArticles(0, 3, signal);
 
+/** Artigos recentes na home; some quando não há artigos para mostrar. */
 export default function HomeBlog() {
   const result = usePublicArticles(loadHomeArticles);
+  if (result.status === "error" || (result.status === "ready" && result.data.length === 0)) {
+    return null;
+  }
   return (
     <section className="section home-blog" id="blog" aria-labelledby="home-blog-title">
       <div className="wrap">
-        <div className="section-head">
-          <div>
-            <Text className="eyebrow">Blog da Kifer</Text>
-            <Heading family="display" level={2} id="home-blog-title">Entenda melhor seu plano de saúde.</Heading>
-          </div>
-          <Text className="lead">Guias para tirar dúvidas sobre cobertura, carência e contratação.</Text>
+        <div className="site-home-head">
+          <Heading family="display" level={2} id="home-blog-title">Conteúdo para entender seu plano</Heading>
+          <TextLink className="text-link" href="/blog">
+            Ver todos os artigos <ArrowUpRight aria-hidden="true" />
+          </TextLink>
         </div>
         {result.status === "loading" && <Text role="status">Carregando artigos…</Text>}
-        {result.status === "error" && <Text>Os artigos estão indisponíveis no momento.</Text>}
-        {result.status === "ready" && (result.data.length > 0
-          ? <ArticleCards articles={result.data} />
-          : <Text>Ainda não há artigos publicados.</Text>)}
-        <LinkButton href="/blog" variant="secondary" className="button home-blog-all">
-          Ver todos os artigos <ArrowUpRight aria-hidden="true" />
-        </LinkButton>
+        {result.status === "ready" && <ArticleCards articles={result.data} />}
       </div>
     </section>
   );

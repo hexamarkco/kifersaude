@@ -3,7 +3,6 @@ import { act, useRef } from "react";
 import { render } from "@testing-library/react";
 import { test } from "vitest";
 import { createHomeMotionController, useHomeMotion } from "../useHomeMotion";
-import HomeAudience from "../../components/home/HomeAudience";
 import { HomeFaq } from "../../components/home/HomeContact";
 
 class FakeAnimation extends EventTarget {
@@ -177,19 +176,6 @@ motionTest(
     }
   },
 );
-test("all three audience paths lead to their profile on the plans page", () => {
-  const view = render(<HomeAudience />);
-  try {
-    assert.deepEqual(
-      [...view.container.querySelectorAll<HTMLAnchorElement>(".profile a")].map(
-        (action) => action.getAttribute("href"),
-      ),
-      ["/planos#pessoa-fisica", "/planos#mei", "/planos#empresas"],
-    );
-  } finally {
-    view.unmount();
-  }
-});
 test("FAQ opens one answer at a time and preserves keyboard focus", () => {
   const view = render(<HomeFaq />);
   try {

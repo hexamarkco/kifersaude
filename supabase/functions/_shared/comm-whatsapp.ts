@@ -8,6 +8,7 @@ import {
   formatPhoneLabel,
   getCommWhatsAppPhoneLookupKeys,
   getWhapiInboundPhoneHint,
+  getWhapiHistoricalMatchCandidate,
   isDirectWhapiChatId,
   isInboxWhapiChatId,
   isWhapiGroupChatId,
@@ -2811,10 +2812,9 @@ export type VerifiedWhapiDirectIdentity = {
   reason: 'verified' | 'invalid_chat_id' | 'counterpart_unresolved' | 'reverse_unresolved' | 'reverse_mismatch';
 };
 
-export async function fetchCommWhatsAppInboundPhoneHint(
-  supabaseAdmin: SupabaseClient,
-  input: { chatId: string; channelId: string; ownPhoneNumber: string | null },
-): Promise<string> {
+type StoredIdentityInput = { chatId: string; channelId: string; ownPhoneNumber: string | null };
+
+async function fetchInboundIdentityRows(supabaseAdmin: SupabaseClient, input: StoredIdentityInput) {
   const { data, error } = await supabaseAdmin.from('comm_whatsapp_messages')
     .select('direction,sender_phone,metadata')
     .eq('channel_id', input.channelId)
@@ -2823,7 +2823,70 @@ export async function fetchCommWhatsAppInboundPhoneHint(
     .order('message_at', { ascending: false })
     .limit(50);
   if (error) throw new Error(`Nao foi possivel consultar o remetente da conversa: ${error.message}`);
-  return getWhapiInboundPhoneHint(data ?? [], input.ownPhoneNumber);
+  return data ?? [];
+}
+
+export async function fetchCommWhatsAppInboundPhoneHint(
+  supabaseAdmin: SupabaseClient,
+  input: StoredIdentityInput,
+): Promise<string> {
+  return getWhapiInboundPhoneHint(await fetchInboundIdentityRows(supabaseAdmin, input), input.ownPhoneNumber);
+}
+
+async function fetchHistoricalPhoneHint(
+  supabaseAdmin: SupabaseClient,
+  input: StoredIdentityInput,
+): Promise<string> {
+  const fields = 'id,chat_id,direction,message_at,text_content';
+  const { data: source, error: sourceError } = await supabaseAdmin.from('comm_whatsapp_messages')
+    .select(fields).eq('channel_id', input.channelId).eq('chat_id', input.chatId)
+    .eq('message_type', 'text').not('text_content', 'is', null)
+    .order('message_at', { ascending: false }).limit(40);
+  if (sourceError || !source?.length) return '';
+  const times = [...new Set(source.filter(m => typeof m.text_content === 'string'
+    && m.text_content.trim().length >= 15).map(m => m.message_at))];
+  if (times.length < 4) return '';
+  // Bound the query; if it is truncated, uniqueness has not been established.
+  const { data: observed, error: observedError } = await supabaseAdmin.from('comm_whatsapp_messages')
+    .select(fields).eq('channel_id', input.channelId).neq('chat_id', input.chatId)
+    .eq('message_type', 'text').in('message_at', times).limit(501);
+  if (observedError || !observed || observed.length >= 501) return '';
+  const candidate = getWhapiHistoricalMatchCandidate(input.chatId, source, observed);
+  if (!candidate) return '';
+  const { data: chat, error: chatError } = await supabaseAdmin.from('comm_whatsapp_chats')
+    .select('external_chat_id').eq('id', candidate).eq('channel_id', input.channelId)
+    .eq('is_group', false).eq('identity_conflict', false)
+    .is('deleted_at', null).is('merged_into_chat_id', null).maybeSingle();
+  if (chatError || !chat || !isWhapiPhoneDirectChatId(chat.external_chat_id)) return '';
+  const phoneChatId = normalizeWhapiPhoneChatId(chat.external_chat_id);
+  const ownKeys = new Set(getCommWhatsAppPhoneLookupKeys(input.ownPhoneNumber));
+  return getCommWhatsAppPhoneLookupKeys(phoneChatId).some(k => ownKeys.has(k)) ? '' : phoneChatId;
+}
+
+/** Try historical overlap only as a provider lookup hint, not as merge evidence. */
+export async function resolveStoredWhapiDirectIdentity(
+  supabaseAdmin: SupabaseClient,
+  input: StoredIdentityInput & { externalChatId: string; token: string },
+): Promise<VerifiedWhapiDirectIdentity> {
+  if (!isWhapiLidChatId(input.externalChatId)) {
+    return resolveVerifiedWhapiDirectIdentity({ token: input.token, chatId: input.externalChatId });
+  }
+  const inbound = await fetchInboundIdentityRows(supabaseAdmin, input);
+  const phoneHint = getWhapiInboundPhoneHint(inbound, input.ownPhoneNumber);
+  const primary = await resolveVerifiedWhapiDirectIdentity({
+    token: input.token, chatId: input.externalChatId, phoneHint,
+  });
+  if (primary.verified || primary.reason !== 'counterpart_unresolved' || phoneHint
+    || inbound.some(row => getWhapiInboundPhoneHint([row], input.ownPhoneNumber))) return primary;
+  const historicalHint = await fetchHistoricalPhoneHint(supabaseAdmin, input).catch(() => '');
+  if (!historicalHint) return primary;
+  const secondary = await resolveVerifiedWhapiDirectIdentity({
+    token: input.token, chatId: input.externalChatId, phoneHint: historicalHint,
+  }).catch(() => null);
+  // A failed inferred hint is not a provider identity conflict. Only a
+  // genuinely confirmed round trip to the same candidate can change the result.
+  return secondary?.verified && secondary.lidChatId === normalizeWhapiChatId(input.externalChatId)
+    && secondary.phoneChatId === historicalHint ? secondary : primary;
 }
 
 export async function resolveVerifiedWhapiDirectIdentity(params: {

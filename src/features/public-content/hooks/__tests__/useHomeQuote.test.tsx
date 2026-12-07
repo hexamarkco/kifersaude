@@ -84,7 +84,8 @@ test("single-person quotation preserves the endpoint payload, honeypot and Whats
     assert.deepEqual(service.calls[0], {
       name: "Pessoa de teste",
       phone: "21999999999",
-      city: "Niterói — RJ",
+      // A sugestão "Cidade — UF" é enviada com hífen simples, aceito pelo servidor.
+      city: "Niterói - RJ",
       contractType: "PF",
       totalLives: 1,
       ageSummary: { type: "single", age: 34 },

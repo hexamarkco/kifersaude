@@ -21,6 +21,7 @@ import {
   FinanceiroComissoesTab,
   FormPage,
   HomePage,
+  LandingPage,
   PrivacyPolicyPage,
   PublicBlogScreen,
   LeadsManagerWrapper,
@@ -63,8 +64,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/planos" element={<Navigate to="/" replace />} />
             <Route path="/planos/:slug/:variant" element={<OperatorLandingWrapper />} />
             <Route path="/planos/:slug" element={<OperatorLandingWrapper />} />
-            <Route path="/lp" element={<Navigate to="/" replace />} />
-            <Route path="/lp/*" element={<Navigate to="/" replace />} />
+            <Route path="/lp" element={<LandingPage />} />
+            <Route path="/lp/*" element={<Navigate to="/lp" replace />} />
             <Route path="/cotacao" element={<Navigate to="/" replace />} />
             <Route path="/operadoras" element={<Navigate to="/" replace />} />
             <Route path="/como-funciona" element={<Navigate to="/" replace />} />

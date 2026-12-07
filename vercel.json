@@ -33,7 +33,9 @@
     { "source": "/operadoras", "destination": "/index.html" },
     { "source": "/como-funciona", "destination": "/index.html" },
     { "source": "/depoimentos", "destination": "/index.html" },
-    { "source": "/faq", "destination": "/index.html" }
+    { "source": "/faq", "destination": "/index.html" },
+    { "source": "/sobre", "destination": "/index.html" },
+    { "source": "/duvidas", "destination": "/index.html" }
   ],
   "headers": [
     {

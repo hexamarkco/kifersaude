@@ -489,7 +489,12 @@ export function conversationalPause(fresh: readonly V2Message[], previous: V2Sta
     const how = /^(?:tudo bem|tudo bom|como vai|como voce esta)(?=$|[ ,.!?])/.exec(value);
     if (how) { asksHow = true; value = value.slice(how[0].length).replace(/^[ ,.!?]+/, ''); }
     if (!value) continue;
-    if (/^\[(?:imagem|documento|video|midia)\]$/.test(value)) { received = true; continue; }
+    const media = /^\[(?:imagem|documento|video|midia)\](?:\s+|$)/.exec(value);
+    if (media) {
+      received = true;
+      value = value.slice(media[0].length).trim();
+      if (!value || /^(?:segue|ta ai|esta ai|mandei|enviei|aqui esta|aqui ta|esse e|este e)(?: (?:o|a|meu|minha))? (?:cnpj|mei|documento|foto|imagem)$/.test(value)) continue;
+    }
     // Only a short promise, never a message with the actual number, an unrelated
     // statement, or a request to stop. A promised attachment can be sent later.
     if (/^(?:(?:vou|ja vou|agora vou) (?:te |lhe )?(?:mandar|enviar|encaminhar|passar)|ja (?:te )?(?:mando|envio|encaminho|passo)|(?:so |um )?(?:momento|minuto|minutinho)|pera(?: ai)?|aguarde(?: um momento)?)(?: (?:aqui|aki|ak|ai|agora|ja|depois|o numero|o cnpj|o mei|o documento|a foto|a imagem|pra voce|para voce|o numero do (?:cnpj|mei)))*(?:[ ,]+(?:por favor|obrigad[oa]|ta|ok))?$/.test(value)) {
@@ -508,9 +513,11 @@ export function conversationalPause(fresh: readonly V2Message[], previous: V2Sta
 function withGreeting(text: string, greeting: string | null, asksHow: boolean): string {
   if (!greeting && !asksHow) return text;
   if (/^(?:oi\b|ola\b|bom dia\b|boa tarde\b|boa noite\b)/.test(normalizeCustomerText(text))) return text;
-  const prefix = [greeting, asksHow ? 'Tudo bem por aqui' : null].filter(Boolean).join('! ');
+  const answerHow = asksHow && !/\btudo bem por aqui\b/.test(normalizeCustomerText(text));
+  const prefix = [greeting, answerHow ? 'Tudo bem por aqui' : null].filter(Boolean).join('! ');
+  if (!prefix) return text;
   const count = text.split(/[.!?]+\s*/).filter(Boolean).length;
-  return count + (asksHow && greeting ? 2 : 1) <= 3 ? prefix + '! ' + text
+  return count + (answerHow && greeting ? 2 : 1) <= 3 ? prefix + '! ' + text
     : (greeting ?? 'Tudo bem por aqui') + ', ' + text.charAt(0).toLowerCase() + text.slice(1);
 }
 
@@ -552,12 +559,7 @@ export async function runV2Turn(params: {
     previousQuestionOverlapped: isOverlappingPreviousQuestion(fresh, lastAi, previous) });
   // Do not let a greeting, a promise, or unrelated media consume another
   // qualification question. Preserve the previous lastQuestion and counters.
-  if (!explicitExit && !decision.handoffCode && (conversation.pause || (conversation.mediaOnly && !conversation.companyAttachment))) {
-    decision = { action: 'answer', field: null, reason: conversation.mediaOnly ? 'media_received_waiting' : 'conversation_pause',
-      missing: decision.missing, handoffCode: null };
-  } else if (!explicitExit && !interpretation.quoteDeclined && !interpretation.humanRequested && !interpretation.irritated
-    && (conversation.pause || (conversation.mediaOnly && !conversation.companyAttachment))
-    && decision.action === 'complete') {
+  if (!explicitExit && (conversation.pause || (conversation.mediaOnly && !conversation.companyAttachment))) {
     decision = { action: 'answer', field: null, reason: conversation.mediaOnly ? 'media_received_waiting' : 'conversation_pause',
       missing: decision.missing, handoffCode: null };
   }

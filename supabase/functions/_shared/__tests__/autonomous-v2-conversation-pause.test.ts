@@ -73,3 +73,15 @@ test('a greeting and media received in the same batch proceeds without waiting f
   expect(turn.decision.field).toBe('hasCurrentPlan');
   expect(turn.text).toBe('Bom dia! Recebi, obrigada! Você já tem algum plano de saúde atualmente?');
 });
+
+test('responds to a greeting and how-are-you without repeating the same answer',async()=>{
+  const state=setup();
+  const turn=await runV2Turn({previous:state,messages:[question,message('Bom dia, tudo bem?',3)],now:date,configVersion:24,generate:noModel});
+  expect(turn.text).toBe('Bom dia! Tudo bem por aqui!');
+});
+test('caption identifying the sent document is acknowledged without reading or inventing its number',async()=>{
+  const state=setup();
+  const turn=await runV2Turn({previous:state,messages:[question,message('[Imagem] Segue o CNPJ',3)],now:date,configVersion:24,generate:noModel});
+  expect(turn.text).toBe('Recebi, obrigada! Você já tem algum plano de saúde atualmente?');
+  expect(confirmed(turn.state,'companyNumber')).toBeNull();
+});

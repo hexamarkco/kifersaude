@@ -636,3 +636,20 @@ test('usa a RPC compatível quando a RPC de presença não existe', async () => 
   assert.equal(lastRpcCall?.[0], 'comm_whatsapp_list_chats_with_groups');
   mocks.rpc.mockResolvedValue({ data: [], error: null });
 });
+
+test('consulta participantes de um grupo por seu chat e diferencia ausência de dados de falha de acesso', async () => {
+  const group = { id: 'group-1', chat_id: 'chat-1', name: 'Grupo teste' };
+  const participants = [{ group_id: 'group-1', external_participant_id: 'member-1', rank: 'admin', membership_status: 'member' }];
+  mocks.rpc.mockResolvedValue({ data: { group, participants, events: [] }, error: null });
+  try {
+    const context = await commWhatsAppService.getGroupContext('chat-1');
+    assert.deepEqual(context?.participants, participants);
+    assert.deepEqual(mocks.rpc.mock.calls.at(-1), ['comm_whatsapp_get_group_context', { p_chat_id: 'chat-1' }]);
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: 'P0002' } });
+    assert.equal(await commWhatsAppService.getGroupContext('chat-1'), null);
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: '42501' } });
+    await assert.rejects(commWhatsAppService.getGroupContext('chat-1'));
+  } finally {
+    mocks.rpc.mockResolvedValue({ data: [], error: null });
+  }
+});

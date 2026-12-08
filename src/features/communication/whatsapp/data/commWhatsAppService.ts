@@ -1385,7 +1385,28 @@ const invokeFollowUpAgendaOrganizer = async (body: Record<string, unknown>) => {
   }
 };
 
+async function readGroupContext(chatId: string): Promise<CommWhatsAppGroupContext | null> {
+  const { data, error } = await supabase.rpc('comm_whatsapp_get_group_context', { p_chat_id: chatId });
+  if (error) {
+    if (error.code === 'P0002') return null;
+    throw new Error(await getSupabaseErrorMessage(error, 'Não foi possível carregar os participantes do grupo.'));
+  }
+  const payload = toRecord(data);
+  const group = toRecord(payload.group);
+  if (!group.id) return null;
+  return {
+    group: group as unknown as CommWhatsAppGroupContext['group'],
+    participants: Array.isArray(payload.participants) ? payload.participants as CommWhatsAppGroupContext['participants'] : [],
+    events: Array.isArray(payload.events) ? payload.events as CommWhatsAppGroupContext['events'] : [],
+  };
+}
+
 export const commWhatsAppService = {
+  async getGroupContext(chatId: string): Promise<CommWhatsAppGroupContext | null> {
+    await waitForSupabaseSession({ errorMessage: 'Sua sessão expirou. Entre novamente para consultar o grupo.' });
+    return readGroupContext(chatId);
+  },
+
   async getUnreadChatsCount(params: { includeArchived?: boolean } = {}): Promise<number> {
     await waitForSupabaseSession({ errorMessage: 'Sua sessão expirou. Entre novamente para carregar as conversas não lidas do WhatsApp.' });
 
@@ -1800,28 +1821,8 @@ export const commWhatsAppService = {
     const leadPayload = toRecord(payload.lead);
     const lead = leadPayload.id ? (leadPayload as CommWhatsAppLeadPanel) : null;
     const messages = Array.isArray(payload.messages) ? payload.messages as CommWhatsAppMessage[] : [];
-    let group: CommWhatsAppGroupContext | null = null;
-    if (chat.is_group) {
-      const { data: groupData, error: groupError } = await supabase.rpc('comm_whatsapp_get_group_context', {
-        p_chat_id: chat.id,
-      });
-      if (groupError) {
-        throw new Error(await getSupabaseErrorMessage(groupError, 'Nao foi possivel carregar o contexto do grupo.'));
-      }
-      const groupPayload = toRecord(groupData);
-      const groupRecord = toRecord(groupPayload.group);
-      if (groupRecord.id) {
-        group = {
-          group: groupRecord as unknown as CommWhatsAppGroupContext['group'],
-          participants: Array.isArray(groupPayload.participants)
-            ? groupPayload.participants as CommWhatsAppGroupContext['participants']
-            : [],
-          events: Array.isArray(groupPayload.events)
-            ? groupPayload.events as CommWhatsAppGroupContext['events']
-            : [],
-        };
-      }
-    }
+    // Group metadata is optional; its absence must not hide the conversation.
+    const group = chat.is_group ? await readGroupContext(chat.id).catch(() => null) : null;
 
     return {
       chat,

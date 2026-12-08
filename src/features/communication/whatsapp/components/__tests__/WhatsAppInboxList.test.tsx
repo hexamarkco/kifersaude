@@ -70,3 +70,20 @@ test('renders chat identity as text and preserves independent selection and menu
     view.unmount();
   }
 });
+
+test('exibe ícone de grupo visível e mantém o nome da conversa', () => {
+  const view = render(<InboxChatListItem chat={createChat({
+    is_group: true, external_chat_id: '123@g.us', display_name: 'Grupo de demonstração',
+    phone_digits: '', phone_number: '',
+  })} selected={false} connectedUserName={null} draftPreview="" onSelect={() => undefined}
+    menuOpen={false} menuBusy={false} onToggleMenu={() => undefined}
+    onOpenContextMenu={() => undefined} menuTriggerRef={() => undefined} />);
+  try {
+    const icon = view.container.querySelector('[aria-label="Grupo do WhatsApp"]');
+    assert.ok(icon);
+    assert.equal(icon.classList.contains('sr-only'), false);
+    assert.match(view.container.textContent ?? '', /Grupo de demonstração/);
+  } finally {
+    view.unmount();
+  }
+});

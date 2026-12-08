@@ -281,8 +281,8 @@ export function InboxChatListItem({
       <ActionSurface variant="plain" padding="none" type="button" onClick={() => onSelect(chat.id)} aria-current={selected ? 'true' : undefined} className="whatsapp-inbox-chat-select text-left">
         <div className="whatsapp-inbox-chat-identity flex min-w-0 items-center gap-1.5">
           <LeadFavoriteBadge favorito={favorito} />
+          {chat.is_group ? <Users className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" role="img" aria-label="Grupo do WhatsApp" /> : null}
           <Text className="whatsapp-inbox-heading truncate text-sm font-semibold text-[var(--text-primary)]" title={displayName}>
-            {chat.is_group ? <Users className="sr-only" aria-label="Grupo" /> : null}
             {displayName}
           </Text>
           <span className="whatsapp-inbox-chat-flags">

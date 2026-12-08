@@ -19,7 +19,7 @@ export function qualificationAudience(state: V2State): {subject: string; possess
     esposa: ['Sua esposa', 'da sua esposa'], mulher: ['Sua esposa', 'da sua esposa'],
     filho: ['Seu filho', 'do seu filho'], filha: ['Sua filha', 'da sua filha'],
     irmao: ['Seu irmão', 'do seu irmão'], irma: ['Sua irmã', 'da sua irmã'],
-    avo: ['Sua avó', 'da sua avó'], 'avô': ['Seu avô', 'do seu avô'],
+    'avó': ['Sua avó', 'da sua avó'], 'avô': ['Seu avô', 'do seu avô'],
     neto: ['Seu neto', 'do seu neto'], neta: ['Sua neta', 'da sua neta'],
     tia: ['Sua tia', 'da sua tia'], tio: ['Seu tio', 'do seu tio'],
     sogra: ['Sua sogra', 'da sua sogra'], sogro: ['Seu sogro', 'do seu sogro'],
@@ -36,29 +36,29 @@ export function qualificationAudience(state: V2State): {subject: string; possess
     const raw = life.label.toLowerCase().trim().replace(/^(?:minha|meu|sua|seu) /, '');
     const relation = kin[raw] ?? kin[key(raw)];
     if (relation) return { subject: relation[0], possessive: relation[1], plural: false, self: false, couple: false };
-    if (own(life) || /^(?:titular|beneficiario|beneficiaria)$/.test(key(life.label))) return { subject: 'Você', possessive: 'do seu plano', plural: false, self: true, couple: false };
+    if (own(life) || /^(?:titular)$/.test(key(life.label))) return { subject: 'Você', possessive: 'do seu plano', plural: false, self: true, couple: false };
     return { subject: 'A pessoa que vai entrar no plano', possessive: 'da pessoa que vai entrar no plano', plural: false, self: false, couple: false };
   }
   return { subject: 'A pessoa que vai entrar no plano', possessive: 'da pessoa que vai entrar no plano', plural: false, self: false, couple: false };
 }
-export function companyPresenceQuestion(state: V2State): string {
+export function companyPresenceQuestion(state: V2State, clarify = false): string {
   const a = qualificationAudience(state);
-  return a.plural ? (a.couple ? 'Algum de vocês possui CNPJ ou MEI?' : 'Alguma das pessoas que vão entrar no plano possui CNPJ ou MEI?')
-    : a.subject + ' possui CNPJ ou MEI?';
+  const subject = a.plural ? (a.couple ? 'Algum de vocês' : 'Alguma das pessoas que vão entrar no plano') : a.subject;
+  return subject + (clarify ? ' tem CNPJ ou MEI?' : ' possui CNPJ ou MEI?');
 }
 function beneficiaryQuestion(state: V2State, field: Field | null): string | null {
   const a = qualificationAudience(state);
   const subject = a.subject.charAt(0).toLowerCase() + a.subject.slice(1);
   if (field === 'companyPresence') return companyPresenceQuestion(state);
   if (field === 'currentMonthlyPremium') {
-    return a.plural ? 'Se não se importar em informar, quanto pagam atualmente no plano de saúde das pessoas que vão entrar?'
+    return a.plural ? (a.couple ? 'Se não se importar em informar, quanto vocês pagam atualmente no plano de saúde?' : 'Se não se importar em informar, qual é o valor mensal do plano de saúde das pessoas que vão entrar?')
       : a.self ? 'Se não se importar em informar, quanto paga atualmente no plano de saúde?'
       : 'Se não se importar em informar, quanto ' + subject + ' paga atualmente no plano de saúde?';
   }
   // Keep the natural writer for the ordinary self-service case. For a known
   // non-interlocutor beneficiary the backend anchors the current-plan question.
-  if (!a.plural && !a.self) {
-    if (field === 'hasCurrentPlan') return a.subject + ' já tem algum plano de saúde atualmente?';
+  if (!a.self || a.plural) {
+    if (field === 'hasCurrentPlan') return a.plural ? (a.couple ? 'Vocês já têm algum plano de saúde atualmente?' : 'As pessoas que vão entrar já têm algum plano de saúde atualmente?') : a.subject + ' já tem algum plano de saúde atualmente?';
     if (field === 'currentOperator') return 'Qual é a operadora do plano de saúde ' + a.possessive + '?';
     if (field === 'currentPlanName') return 'Qual é o nome do plano de saúde ' + a.possessive + '?';
   }
@@ -168,13 +168,16 @@ export function validateWrittenReply(raw: string, state: V2State, decision: Deci
   const thirdPartySuggestion = mentionsThirdPartyCompany(normalized)
     || /\b(?:cnpj|mei|empresa)\b.{0,100}\b(?:de terceiros?|de outra pessoa|de alguem|de familiar|de parentes?|de amigos?|outra pessoa|alguem da familia|ou alguem|ou algum familiar|emprestado|em nome de outra)\b/.test(normalized)
     || /\b(?:outra pessoa|alguem da familia|algum familiar|algum parente|terceiros?)\b.{0,100}\b(?:cnpj|mei|empresa)\b/.test(normalized);
-  const authorizedBeneficiaryQuestion = decision.field === 'companyPresence'
-    && askedText.trim() === companyPresenceQuestion(state).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  if (thirdPartySuggestion && !authorizedBeneficiaryQuestion && (decision.field === 'companyPresence' || !hasDeclaredThirdPartyCompany(state)))
+  const expectedCompanyQuestion = companyPresenceQuestion(state, decision.action === 'clarify')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const authorizedBeneficiaryQuestion = decision.field === 'companyPresence' && askedText.trim() === expectedCompanyQuestion;
+  const safeCompanyPrefix = authorizedBeneficiaryQuestion &&
+    /^(?:(?:oi|ola|bom dia|boa tarde|boa noite|tudo bem por aqui|recebi, obrigada|recebi, obrigado|entendi|certo|perfeito)[!.]\s*)*$/.test(normalized.replace(expectedCompanyQuestion, '').trim());
+  if (thirdPartySuggestion && !safeCompanyPrefix && (decision.field === 'companyPresence' || !hasDeclaredThirdPartyCompany(state)))
     throw new Error('Não sugira CNPJ ou MEI de terceiros. Pergunte apenas se o cliente possui CNPJ ou MEI.');
   if (questions && ['companyHolderParticipates', 'companyLink'].includes(decision.field ?? '') && !hasDeclaredThirdPartyCompany(state))
     throw new Error('Só pergunte sobre titular ou vínculo se o cliente informou CNPJ de terceiro.');
-  if (questions && decision.field === 'companyPresence' && !authorizedBeneficiaryQuestion)
+  if (questions && decision.field === 'companyPresence' && !safeCompanyPrefix)
     throw new Error('Pergunte sobre CNPJ ou MEI somente das pessoas que vão entrar no plano.');
   if (questions && decision.field !== 'state' && /(?:qual|que)\s+estado|\buf\b|cidade\s+e\s+estado/.test(askedText)) throw new Error('Não peça estado ou UF quando perguntar residência.');
   if (questions && decision.field === 'state' && !/\bestado\b|\buf\b/.test(askedText)) throw new Error('Confirme somente o estado da residência.');
@@ -594,7 +597,7 @@ export async function runV2Turn(params: {
   if (!fresh.length) throw new Error('Turno V2 sem mensagem nova.');
   const lastAi = params.messages.filter((message) => message.role === 'ai').at(-1);
   const request = {
-    state: previous, lastSentQuestion: previous.lastQuestion, lastAi,
+    state: previous, beneficiaryAudience: qualificationAudience(previous), lastSentQuestion: previous.lastQuestion, lastAi,
     recentMessages: previous.cursor === null ? params.messages : params.messages.slice(-16),
     newMessages: fresh,
   };
@@ -667,7 +670,7 @@ Retorne somente JSON {text,commercialClaims}, commercialClaims deve ser []. A a�
     : decision.reason === 'media_received_waiting' ? 'Recebi, obrigada!'
     : conversation.companyAttachment && decision.action === 'ask' && decision.field === 'hasCurrentPlan'
       ? 'Recebi, obrigada! ' + (scopedQuestion ?? 'Você já tem algum plano de saúde atualmente?')
-    : (decision.action === 'ask' || decision.action === 'clarify') && decision.field === 'companyPresence' ? scopedQuestion
+    : (decision.action === 'ask' || decision.action === 'clarify') && decision.field === 'companyPresence' ? companyPresenceQuestion(state, decision.action === 'clarify')
     : decision.reason === 'company_identity' ? 'Somos a Kifer Saúde, uma corretora de planos de saúde. Trabalhamos com diferentes operadoras, não somos uma operadora.'
     : decision.action === 'ask' && decision.field === 'hasCurrentPlan' && confirmed(state, 'hasDentalPlan') === 'yes'
       ? 'Além do odontológico, ' + qualificationAudience(state).subject.toLowerCase() + (qualificationAudience(state).plural ? ' têm algum plano de saúde?' : ' tem algum plano de saúde?')

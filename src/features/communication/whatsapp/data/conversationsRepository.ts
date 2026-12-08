@@ -7,6 +7,7 @@ export const whatsappConversationsRepository = {
   getOperationalState: commWhatsAppService.getOperationalState,
   list: commWhatsAppService.listChats,
   getThread: commWhatsAppService.getChatThread,
+  getGroupContext: commWhatsAppService.getGroupContext,
   updateInboxState: commWhatsAppService.updateChatInboxState,
   setAutonomousAttendanceStatus: commWhatsAppService.setAutonomousAttendanceStatus,
   delete: commWhatsAppService.deleteChat,

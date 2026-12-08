@@ -120,3 +120,20 @@ test('desabilita o seletor durante o carregamento ou uma mutação', () => {
     }
   }
 });
+
+test('identifica visualmente um grupo e permite abrir seus participantes sem ações de contato', () => {
+  const props = createProps();
+  const view = render(<WhatsAppThreadHeader {...props} selectedChat={{
+    ...props.selectedChat, id: 'group-1', is_group: true, lead_id: null,
+  }} selectedChatDisplayName="Grupo de demonstração" />);
+  try {
+    assert.match(view.container.textContent ?? '', /Grupo de demonstração/);
+    assert.match(view.container.textContent ?? '', /Participantes/);
+    assert.ok([...view.container.querySelectorAll('button')].some(button =>
+      button.textContent?.includes('Participantes') && button.getAttribute('aria-haspopup') === 'dialog'));
+    assert.equal(view.container.querySelector('[aria-label="Abrir informações do contato"]'), null);
+    assert.equal(view.container.querySelector('[aria-label^="Alterar status do lead"]'), null);
+  } finally {
+    view.unmount();
+  }
+});

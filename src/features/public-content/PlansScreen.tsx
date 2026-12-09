@@ -3,6 +3,7 @@ import PublicSeo from "../../components/public/PublicSeo";
 import { Heading, Image, LinkButton, Text, TextLink } from "../../design-system";
 import { HomeWhatsApp } from "./components/home/HomeContact";
 import PublicPageIntro from "./components/site/PublicPageIntro";
+import SiteOperatorGrid from "./components/site/SiteOperatorGrid";
 import PublicSiteLayout from "./components/site/PublicSiteLayout";
 import { audienceAnchor, buildQuotePath, homeAudiences } from "./domain/homeContent";
 import { planProfiles, type PlanOperatorLink } from "./domain/sitePages";
@@ -88,23 +89,7 @@ export default function PlansScreen({ operators }: { operators: readonly PlanOpe
                 página de cada uma para ver o que considerar antes de contratar.
               </Text>
             </div>
-            <ul className="site-operators-grid">
-              {operators.map((operator) => (
-                <li key={operator.path}>
-                  <TextLink href={operator.path} className="site-operator">
-                    <span className="site-operator-logo">
-                      {operator.logoPath && (
-                        <Image src={operator.logoPath} alt="" loading="lazy" />
-                      )}
-                    </span>
-                    <span className="site-operator-name">
-                      {operator.name}
-                      <ArrowUpRight aria-hidden="true" />
-                    </span>
-                  </TextLink>
-                </li>
-              ))}
-            </ul>
+            <SiteOperatorGrid operators={operators} />
             <div className="site-operators-cta">
               <Text>Não sabe por onde começar? A comparação é gratuita.</Text>
               <LinkButton href={buildQuotePath()} size="lg" className="button">

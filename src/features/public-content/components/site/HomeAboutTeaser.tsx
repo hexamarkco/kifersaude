@@ -9,10 +9,10 @@ export default function HomeAboutTeaser() {
       <div className="wrap site-teaser-grid">
         <div className="site-teaser-photo">
           <Image
-            src={homePhotos.luizaAbout}
-            alt="Luíza Kifer à mesa de trabalho"
-            width="1448"
-            height="1086"
+            src={homePhotos.luizaWhatsApp}
+            alt="Retrato de Luíza Kifer"
+            width="1122"
+            height="1402"
             loading="lazy"
           />
         </div>

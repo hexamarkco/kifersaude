@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Check, Instagram, MessageCircle } from "lucide-react";
 import PublicSeo from "../../components/public/PublicSeo";
 import { siteConfig } from "../../config/site";
@@ -10,9 +11,9 @@ import {
   TextLink,
 } from "../../design-system";
 import HomeBrand from "./components/home/HomeBrand";
+import LandingPartnerRows from "./components/landing/LandingPartnerRows";
 import LandingQuoteForm from "./components/landing/LandingQuoteForm";
 import { buildHomeWhatsAppUrl } from "./domain/homeContent";
-import { homePartners } from "./domain/homePartners";
 import {
   formatLivesServed,
   landingAnalysis,
@@ -24,6 +25,8 @@ import {
   landingTestimonials,
 } from "./domain/landingContent";
 import { trackPublicConversion } from "./domain/publicAnalytics";
+import { useElementOnScreen } from "./hooks/useElementOnScreen";
+import { useHomeMotion } from "./hooks/useHomeMotion";
 import { useLandingQuote } from "./hooks/useLandingQuote";
 
 const whatsappUrl = buildHomeWhatsAppUrl(
@@ -32,7 +35,6 @@ const whatsappUrl = buildHomeWhatsAppUrl(
 const trackWhatsApp = (placement: string) =>
   trackPublicConversion("public_whatsapp_click", { page: "lp", placement });
 
-const featuredPartners = homePartners.slice(0, 5);
 
 function heroProof(): { value: string; label: string }[] {
   const items: { value: string; label: string }[] = [];
@@ -58,6 +60,10 @@ const heroFallback = [
 export default function LandingScreen() {
   const quote = useLandingQuote();
   const proof = heroProof();
+  const quoteRef = useRef<HTMLElement>(null);
+  const motionRef = useRef<HTMLElement>(null);
+  useHomeMotion(motionRef);
+  const formOnScreen = useElementOnScreen(quoteRef);
 
   return (
     <>
@@ -102,7 +108,7 @@ export default function LandingScreen() {
           </div>
         </header>
 
-        <main id="conteudo-principal">
+        <main id="conteudo-principal" ref={motionRef}>
           <section className="lp-wrap lp-hero" aria-labelledby="lp-title">
             <div className="lp-hero-photo">
               <Image
@@ -170,26 +176,9 @@ export default function LandingScreen() {
             </div>
           </section>
 
-          <section className="lp-partners" aria-label="Operadoras comparadas">
-            <div className="lp-wrap">
-              <Text className="lp-muted">Comparo opções das principais operadoras do Rio</Text>
-              <ul>
-                {featuredPartners.map((partner) => (
-                  <li key={partner.label}>
-                    <Image
-                      src={partner.src}
-                      alt={partner.label}
-                      width={partner.size[0]}
-                      height={partner.size[1]}
-                      loading="lazy"
-                    />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
+          <LandingPartnerRows />
 
-          <section id="cotacao" className="lp-wrap lp-section lp-quote" aria-label="Pedido de cotação">
+          <section ref={quoteRef} id="cotacao" className="lp-wrap lp-section lp-quote" aria-label="Pedido de cotação">
             <LandingQuoteForm quote={quote} />
             <div className="lp-analysis">
               <Text className="lp-eyebrow">O que eu analiso por você</Text>
@@ -332,10 +321,13 @@ export default function LandingScreen() {
             <ol className="lp-steps">
               {landingSteps.map((item, index) => (
                 <li key={item.title}>
-                  <strong>
-                    {index + 1}. {item.title}
-                  </strong>
-                  <span>{item.text}</span>
+                  <span className="lp-step-number" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <span className="lp-step-copy">
+                    <strong>{item.title}</strong>
+                    <span>{item.text}</span>
+                  </span>
                 </li>
               ))}
             </ol>
@@ -404,7 +396,7 @@ export default function LandingScreen() {
           </Text>
         </footer>
 
-        <div className="lp-mobile-bar">
+        <div className={formOnScreen ? "lp-mobile-bar is-hidden" : "lp-mobile-bar"}>
           <LinkButton href="#cotacao" size="lg" className="lp-button">
             Quero minha cotação
           </LinkButton>

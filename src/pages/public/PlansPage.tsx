@@ -1,10 +1,6 @@
-import { listOperatorLandingPages } from '../../features/operator-landings';
-import { PlansScreen, type PlanOperatorLink } from '../../features/public-content';
-
-const operators: PlanOperatorLink[] = listOperatorLandingPages()
-  .filter((page) => !page.variantSlug)
-  .map((page) => ({ name: page.name, path: page.path, logoPath: page.logoPath }));
+import { PlansScreen } from '../../features/public-content';
+import { publicOperatorLinks } from './publicOperators';
 
 export default function PlansPage() {
-  return <PlansScreen operators={operators} />;
+  return <PlansScreen operators={publicOperatorLinks} />;
 }

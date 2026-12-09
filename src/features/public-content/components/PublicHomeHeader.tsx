@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from "react";
-import { ArrowUpRight, Menu } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Menu, MessageCircle } from "lucide-react";
+import PublicBrandMark from "../../../components/public/PublicBrandMark";
+import { siteConfig } from "../../../config/site";
 import {
   DialogTitle,
   Drawer,
@@ -12,6 +14,7 @@ import {
 } from "../../../design-system";
 import {
   QUOTE_PATH,
+  buildHomeWhatsAppUrl,
   publicNavigation,
   type PublicPage,
 } from "../domain/homeContent";
@@ -100,32 +103,55 @@ export default function PublicHomeHeader({ current }: PublicHomeHeaderProps) {
         className="home-mobile-drawer"
       >
         <DrawerHeader onClose={() => setMenuOpen(false)}>
-          <DialogTitle>Menu</DialogTitle>
+          <DialogTitle className="home-drawer-title">
+            <PublicBrandMark className="home-drawer-mark" />
+            <span className="home-drawer-name">
+              Kifer <small>Saúde</small>
+            </span>
+            <span className="sr-only">, menu</span>
+          </DialogTitle>
         </DrawerHeader>
         <DrawerBody>
-          <nav
-            aria-label="Navegação móvel"
-            className="kds-public-mobile-navigation"
-          >
-            <TextLink
-              href="/"
-              aria-current={current === "inicio" ? "page" : undefined}
-              onClick={() => setMenuOpen(false)}
-            >
-              Início
-            </TextLink>
-            {links}
+          <nav aria-label="Navegação móvel" className="home-drawer-nav">
+            {[{ page: "inicio" as const, href: "/", label: "Início" }, ...publicNavigation].map(
+              ({ page, href, label }) => (
+                <TextLink
+                  key={page}
+                  href={href}
+                  aria-current={current === page ? "page" : undefined}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {label}
+                  <ArrowRight aria-hidden="true" />
+                </TextLink>
+              ),
+            )}
           </nav>
+          <div className="home-drawer-contact">
+            <span className="home-drawer-contact-label">Atendimento</span>
+            <TextLink href={siteConfig.telephoneHref}>{siteConfig.telephone}</TextLink>
+            <TextLink href={`mailto:${siteConfig.email}`}>{siteConfig.email}</TextLink>
+          </div>
         </DrawerBody>
-        <DrawerFooter>
+        <DrawerFooter className="home-drawer-footer">
           <LinkButton
             href={QUOTE_PATH}
             variant="primary"
             size="lg"
-            className="w-full"
             onClick={() => setMenuOpen(false)}
           >
             Quero uma cotação
+            <ArrowUpRight aria-hidden="true" />
+          </LinkButton>
+          <LinkButton
+            href={buildHomeWhatsAppUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="secondary"
+            size="lg"
+          >
+            <MessageCircle aria-hidden="true" />
+            Conversar no WhatsApp
           </LinkButton>
         </DrawerFooter>
       </Drawer>

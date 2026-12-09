@@ -424,3 +424,161 @@
     white-space: normal;
   }
 }
+
+/* Menu do celular (abre fora do .kifer-landing, por isso define as próprias cores). */
+.painel-theme.kifer-ds .kds-drawer.home-mobile-drawer {
+  --drawer-ink: #28211d;
+  --drawer-muted: #756b63;
+  --drawer-border: #e6dfd6;
+  --drawer-action: #c64c26;
+  width: 100%;
+  max-width: 420px;
+  background: #f7f4ef;
+  color: var(--drawer-ink);
+  font-family: "Poppins", sans-serif;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .kds-drawer-header {
+  align-items: center;
+  min-height: 72px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--drawer-border);
+  background: transparent;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-mark {
+  width: 44px;
+  height: auto;
+  color: var(--drawer-action);
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-name {
+  display: grid;
+  font-family: "Sora", sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--drawer-ink);
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-name small {
+  font-size: 16px;
+  font-weight: 400;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .kds-dialog-close {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--drawer-border);
+  border-radius: 12px;
+  background: #fffdfa;
+  color: var(--drawer-ink);
+}
+.painel-theme.kifer-ds .home-mobile-drawer .kds-drawer-body {
+  padding: 8px 20px 24px;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-nav {
+  display: grid;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  border-bottom: 1px solid var(--drawer-border);
+  font-family: "Sora", sans-serif;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--drawer-ink);
+  text-decoration: none;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-nav a svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--drawer-muted);
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-nav a[aria-current="page"] {
+  color: var(--drawer-action);
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-nav a[aria-current="page"] svg {
+  color: var(--drawer-action);
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-contact {
+  display: grid;
+  gap: 8px;
+  margin-top: 28px;
+  font-size: 16px;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-contact a {
+  color: var(--drawer-ink);
+  text-decoration: none;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-contact-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--drawer-action);
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-footer {
+  display: grid;
+  gap: 10px;
+  padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--drawer-border);
+  background: transparent;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-footer .kds-button {
+  width: 100%;
+  min-height: 52px;
+  justify-content: center;
+  gap: 10px;
+  font-size: 16px;
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-footer .kds-button-primary {
+  background: var(--drawer-action);
+  border-color: var(--drawer-action);
+}
+.painel-theme.kifer-ds .home-mobile-drawer .home-drawer-footer .kds-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Cabeçalho no celular: botão de cotação e menu com a mesma altura. */
+@media (max-width: 850px) {
+  .painel-theme.kifer-ds.kifer-landing .header .header-actions {
+    align-items: center;
+    gap: 8px;
+  }
+  .painel-theme.kifer-ds.kifer-landing .header .header-actions .button {
+    min-height: 44px;
+    height: 44px;
+  }
+  .painel-theme.kifer-ds.kifer-landing .header .header-toggle,
+  .painel-theme.kifer-ds.kifer-landing .header .header-toggle .kds-button,
+  .painel-theme.kifer-ds.kifer-landing .header .header-toggle button {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .painel-theme.kifer-ds.kifer-landing .header .header-toggle button {
+    padding: 0;
+    border: 1px solid var(--landing-border);
+    border-radius: 12px;
+    background: var(--landing-surface);
+  }
+}
+
+/* Capa dos artigos ocupa o quadro inteiro, sem faixa colorida. */
+.painel-theme.kifer-ds.kifer-landing .home-blog-cover {
+  display: block;
+}
+.painel-theme.kifer-ds.kifer-landing .home-blog-cover > svg {
+  display: block;
+  margin: auto;
+  height: 100%;
+}

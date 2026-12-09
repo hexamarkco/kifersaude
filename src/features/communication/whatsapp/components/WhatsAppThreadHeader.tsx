@@ -4,6 +4,7 @@ import type { RefObject } from 'react';
 import { Badge, ButtonGroup, Heading, IconButton, OperationalStatusSelect, type OperationalStatusSelectOption } from '../../../../design-system';
 import { isOverdue } from '../../../../lib/dateUtils';
 import type { CommWhatsAppChat } from '../domain/types';
+import { WhatsAppGroupParticipantsButton } from './WhatsAppGroupParticipantsButton';
 
 type ChatAgendaSummary = {
   pendingCount: number;
@@ -74,7 +75,6 @@ export function WhatsAppThreadHeader({
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
           <div className="whatsapp-inbox-thread-name">
             <Heading level={2} family="interface" weight="semibold" size="lg" className="whatsapp-inbox-heading min-w-0 truncate" title={selectedChatDisplayName}>
-              {selectedChat.is_group ? <Users className="sr-only" aria-label="Grupo" /> : null}
               {selectedChatDisplayName}
             </Heading>
             {!selectedChat.is_group && selectedChat.lead_id ? (
@@ -90,7 +90,14 @@ export function WhatsAppThreadHeader({
               />
             ) : null}
           </div>
-          {agendaBadge}
+          {selectedChat.is_group ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)]">
+                <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Grupo
+              </span>
+              <WhatsAppGroupParticipantsButton key={selectedChat.id} chatId={selectedChat.id} name={selectedChatDisplayName} />
+            </div>
+          ) : agendaBadge}
         </div>
       </div>
       <div className="whatsapp-inbox-thread-actions">

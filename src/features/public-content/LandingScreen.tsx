@@ -26,6 +26,7 @@ import {
 } from "./domain/landingContent";
 import { trackPublicConversion } from "./domain/publicAnalytics";
 import { useElementOnScreen } from "./hooks/useElementOnScreen";
+import { useHomeMotion } from "./hooks/useHomeMotion";
 import { useLandingQuote } from "./hooks/useLandingQuote";
 
 const whatsappUrl = buildHomeWhatsAppUrl(
@@ -60,6 +61,8 @@ export default function LandingScreen() {
   const quote = useLandingQuote();
   const proof = heroProof();
   const quoteRef = useRef<HTMLElement>(null);
+  const motionRef = useRef<HTMLElement>(null);
+  useHomeMotion(motionRef);
   const formOnScreen = useElementOnScreen(quoteRef);
 
   return (
@@ -105,7 +108,7 @@ export default function LandingScreen() {
           </div>
         </header>
 
-        <main id="conteudo-principal">
+        <main id="conteudo-principal" ref={motionRef}>
           <section className="lp-wrap lp-hero" aria-labelledby="lp-title">
             <div className="lp-hero-photo">
               <Image

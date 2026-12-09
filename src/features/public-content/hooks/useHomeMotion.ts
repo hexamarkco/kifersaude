@@ -1,13 +1,56 @@
 import { useEffect, type RefObject } from "react";
 
+/** Blocos que entram com movimento ao chegar na tela (site institucional e /lp). */
+export const MOTION_TARGETS = [
+  // Aberturas
+  ".hero-copy", ".hero-photo", ".site-intro .wrap > *", ".site-home-hero-grid > div > *",
+  ".lp-hero-copy > *", ".lp-hero-photo",
+  // Títulos e textos de seção
+  ".section-head", ".site-home-head", ".site-home-paths-title", ".lp-section-head",
+  ".lp-wrap > h2", ".lp-analysis > *:not(ul)", ".lp-authority-copy > *", ".lp-cards li",
+  // Cartões e listas
+  ".site-home-path", ".site-operator", ".site-plan-body > *", ".home-blog-card",
+  ".site-home-questions li", ".site-home-contact", ".site-teaser-grid > div:not(.site-teaser-photo)",
+  ".faq-grid > div:first-child", ".faq-item", ".step", ".clarity .wrap > div", ".about-grid > div",
+  ".quote-grid > div", ".quote-card", ".contact-banner", ".site-operators-cta", ".footer-grid > *",
+  ".lp-analysis li", ".lp-steps li", ".lp-faq details", ".lp-form", ".lp-closing-row > div",
+  ".lp-partners .lp-muted", ".lp-marquee",
+  // Fotos
+  ".site-home-photo", ".site-teaser-photo", ".site-plan-photo", ".about-photo", ".quote-photo",
+  ".lp-authority-photo", ".lp-closing-row > img",
+].join(", ");
+
+const PHOTO_TARGETS =
+  ".hero-photo, .site-home-photo, .site-teaser-photo, .site-plan-photo, .about-photo, .quote-photo, .lp-hero-photo, .lp-authority-photo, .lp-closing-row > img";
+
+const EASE_OUT = "cubic-bezier(.16,1,.3,1)";
+
+/** Só o alvo mais externo anima, para um bloco não somar o movimento do bloco de dentro. */
+export function findMotionTargets(root: ParentNode): HTMLElement[] {
+  const all = [...root.querySelectorAll<HTMLElement>(MOTION_TARGETS)];
+  return all.filter((element) => !all.some((other) => other !== element && other.contains(element)));
+}
+
+function keyframesFor(element: HTMLElement): Keyframe[] {
+  if (element.matches(PHOTO_TARGETS))
+    return [
+      { opacity: 0, transform: "scale(1.06)", clipPath: "inset(6% 6% 6% 6% round 16px)" },
+      { opacity: 1, transform: "scale(1)", clipPath: "inset(0% 0% 0% 0% round 16px)" },
+    ];
+  return [
+    { opacity: 0, transform: "translateY(28px)" },
+    { opacity: 1, transform: "translateY(0)" },
+  ];
+}
+
 /** A missed observer/unsupported animation always leaves the resting content visible. */
 export function createHomeMotionController(scope: HTMLElement) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const visited = new WeakSet<HTMLElement>();
   const running = new Map<Animation, HTMLElement>();
   const stopWithin = (container: Element) => {
-    for (const [animation, section] of running) {
-      if (container.contains(section) || section.contains(container)) {
+    for (const [animation, target] of running) {
+      if (container.contains(target) || target.contains(container)) {
         animation.cancel();
         running.delete(animation);
       }
@@ -21,56 +64,47 @@ export function createHomeMotionController(scope: HTMLElement) {
     if (document.hidden) stop();
   };
   const onFocus = (event: FocusEvent) => {
-    if (event.target instanceof Element) stopWithin(event.target);
+    if (event.target instanceof Element)
+      stopWithin(event.target.closest("section") ?? event.target);
   };
   reduced.addEventListener("change", onPreference);
   document.addEventListener("visibilitychange", onVisibility);
   scope.addEventListener("focusin", onFocus);
+
+  /** Anima um lote de blocos que chegaram juntos à tela, um depois do outro. */
+  const reveal = (targets: readonly HTMLElement[]) => {
+    let order = 0;
+    for (const target of targets) {
+      if (visited.has(target)) continue;
+      visited.add(target);
+      if (reduced.matches || document.hidden || target.contains(document.activeElement)) continue;
+      if (typeof target.animate !== "function") continue;
+      try {
+        const photo = target.matches(PHOTO_TARGETS);
+        const animation = target.animate(keyframesFor(target), {
+          duration: photo ? 1100 : 760,
+          delay: Math.min(order, 8) * 80,
+          easing: EASE_OUT,
+          fill: "backwards",
+        });
+        order += 1;
+        running.set(animation, target);
+        const finish = () => {
+          running.delete(animation);
+          animation.cancel();
+        };
+        animation.addEventListener("finish", finish, { once: true });
+        animation.addEventListener("cancel", () => running.delete(animation), { once: true });
+      } catch {
+        /* Optional decoration never blocks navigation or content. */
+      }
+    }
+  };
+
   return {
+    reveal,
     enter(section: HTMLElement) {
-      if (visited.has(section)) return;
-      visited.add(section);
-      if (
-        reduced.matches ||
-        document.hidden ||
-        section.contains(document.activeElement)
-      )
-        return;
-      const targets = section.classList.contains("hero")
-        ? section.querySelectorAll(".hero-copy, .hero-photo")
-        : section.querySelectorAll(
-            ".section-head, .profile, .clarity .wrap > div, .step, .about-grid > div, .faq-grid > div, .quote-grid > div, .quote-card, .contact-banner, .footer-grid > *",
-          );
-      targets.forEach((target, index) => {
-        if (typeof target.animate !== "function") return;
-        try {
-          const animation = target.animate(
-            [
-              { opacity: 0.65, transform: "translateY(14px)" },
-              { opacity: 1, transform: "translateY(0)" },
-            ],
-            {
-              duration: 620,
-              delay: Math.min(index, 3) * 60,
-              easing: "cubic-bezier(.16,1,.3,1)",
-              fill: "backwards",
-            },
-          );
-          running.set(animation, section);
-          const finish = () => {
-            running.delete(animation);
-            animation.cancel();
-          };
-          animation.addEventListener("finish", finish, { once: true });
-          animation.addEventListener(
-            "cancel",
-            () => running.delete(animation),
-            { once: true },
-          );
-        } catch {
-          /* Optional decoration never blocks navigation or content. */
-        }
-      });
+      reveal(findMotionTargets(section));
     },
     dispose() {
       stop();
@@ -84,24 +118,22 @@ export function createHomeMotionController(scope: HTMLElement) {
 export function useHomeMotion(anchor: RefObject<HTMLElement>) {
   useEffect(() => {
     const scope = anchor.current?.closest<HTMLElement>(".kifer-landing");
-    if (!scope) return;
+    if (!scope || typeof window.matchMedia !== "function") return;
     const controller = createHomeMotionController(scope);
     let observer: IntersectionObserver | undefined;
     try {
       if (typeof IntersectionObserver === "function") {
         observer = new IntersectionObserver(
           (entries) => {
-            for (const entry of entries)
-              if (entry.isIntersecting) {
-                controller.enter(entry.target as HTMLElement);
-                observer?.unobserve(entry.target);
-              }
+            const arrived = entries
+              .filter((entry) => entry.isIntersecting)
+              .map((entry) => entry.target as HTMLElement);
+            arrived.forEach((target) => observer?.unobserve(target));
+            controller.reveal(arrived);
           },
-          { threshold: 0.08, rootMargin: "0px 0px -20px 0px" },
+          { threshold: 0.12, rootMargin: "0px 0px -6% 0px" },
         );
-        scope
-          .querySelectorAll<HTMLElement>("main > section, .footer")
-          .forEach((section) => observer?.observe(section));
+        findMotionTargets(scope).forEach((target) => observer?.observe(target));
       }
     } catch {
       observer?.disconnect();

@@ -1,4 +1,4 @@
-type Partner = {
+export type Partner = {
   src: string;
   label: string;
   size: readonly [number, number];
@@ -36,7 +36,7 @@ export const homePartners: readonly Partner[] = [
     label: "Porto Saúde",
     size: [4096, 956],
     bounds: [0, 0, 4096, 956],
-    opticalScale: 0.92,
+    opticalScale: 1,
   },
   {
     src: "/assim-saude-logo.png",
@@ -87,15 +87,20 @@ export const homePartners: readonly Partner[] = [
     label: "Klini Saúde",
     size: [214, 117],
     bounds: [0, 0, 214, 117],
-    opticalScale: 1.27,
+    opticalScale: 1,
   },
 ];
 
-export function getPartnerLogoLayout(partner: Partner) {
+/** Logos com o mesmo peso visual: todas ocupam a mesma área, sem passar da caixa máxima. */
+export const PARTNER_LOGO_BOX = { area: 3800, maxWidth: 150, maxHeight: 50 } as const;
+
+export function getPartnerLogoLayout(partner: Partner, box = PARTNER_LOGO_BOX) {
   const [x, y, right, bottom] = partner.bounds;
   const width = right - x,
     height = bottom - y;
-  const scale = Math.min(132 / width, 38 / height) * partner.opticalScale;
+  const byArea = Math.sqrt(box.area / (width * height));
+  const scale =
+    Math.min(byArea, box.maxWidth / width, box.maxHeight / height) * partner.opticalScale;
   return {
     width: width * scale,
     height: height * scale,

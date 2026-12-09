@@ -5,9 +5,13 @@ import { getPartnerLogoLayout, homePartners } from "../../domain/homePartners";
 
 type Partner = (typeof homePartners)[number];
 
-// A faixa de baixo começa em outra operadora para as duas linhas não ficarem alinhadas.
-const topRow = homePartners;
-const bottomRow = [...homePartners.slice(5), ...homePartners.slice(0, 5)];
+// Cada operadora aparece em uma linha só; a de baixo fica deslocada meio espaço,
+// formando um desenho em triângulo com a de cima.
+const TOP_LABELS = ["Amil", "Bradesco Saúde", "SulAmérica Saúde", "Porto Saúde", "Unimed do Brasil", "Hapvida"];
+const topRow = homePartners.filter((partner) => TOP_LABELS.includes(partner.label));
+const bottomRow = homePartners.filter((partner) => !TOP_LABELS.includes(partner.label));
+// Segundos por logo: as duas linhas andam na mesma velocidade, mesmo com quantidades diferentes.
+const SECONDS_PER_LOGO = 4.5;
 
 function PartnerLogo({ partner, hidden }: { partner: Partner; hidden: boolean }) {
   const frame = getPartnerLogoLayout(partner);
@@ -42,17 +46,20 @@ function PartnerLogo({ partner, hidden }: { partner: Partner; hidden: boolean })
 }
 
 function MarqueeRow({ partners, reverse }: { partners: readonly Partner[]; reverse?: boolean }) {
+  // Repetir a linha garante que ela cubra telas largas antes de o laço recomeçar.
+  const loop = [...partners, ...partners];
+  const style = { "--marquee-duration": `${loop.length * SECONDS_PER_LOGO}s` } as CSSProperties;
   return (
-    <div className={`lp-marquee-row${reverse ? " is-reverse" : ""}`}>
+    <div className={`lp-marquee-row${reverse ? " is-reverse" : ""}`} style={style}>
       <div className="lp-marquee-track">
         <ul className="lp-marquee-group">
-          {partners.map((partner) => (
-            <PartnerLogo key={partner.label} partner={partner} hidden={false} />
+          {loop.map((partner, index) => (
+            <PartnerLogo key={`${partner.label}-${index}`} partner={partner} hidden={index >= partners.length} />
           ))}
         </ul>
         <ul className="lp-marquee-group" aria-hidden="true">
-          {partners.map((partner) => (
-            <PartnerLogo key={partner.label} partner={partner} hidden />
+          {loop.map((partner, index) => (
+            <PartnerLogo key={`${partner.label}-${index}`} partner={partner} hidden />
           ))}
         </ul>
       </div>

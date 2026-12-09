@@ -97,7 +97,7 @@ export default function LandingQuoteForm({ quote }: { quote: LandingQuote }) {
       </div>
 
       {step === 1 ? (
-        <fieldset className="lp-fields" disabled={submitting}>
+        <fieldset key="passo-1" className="lp-fields" disabled={submitting}>
           <legend className="sr-only">Quem vai usar o plano</legend>
           <fieldset className="lp-kind-fieldset">
             <legend className="lp-label">O plano é para quem?</legend>
@@ -172,7 +172,7 @@ export default function LandingQuoteForm({ quote }: { quote: LandingQuote }) {
           )}
         </fieldset>
       ) : (
-        <fieldset className="lp-fields" disabled={submitting}>
+        <fieldset key="passo-2" className="lp-fields" disabled={submitting}>
           <legend className="sr-only">Seus dados de contato</legend>
           <Field label="Seu nome" error={fieldError("lp-name")} required>
             <Input

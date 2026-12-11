@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useLayoutEffect, type RefObject } from "react";
 
 /** Blocos que entram com movimento ao chegar na tela (site institucional e /lp). */
 export const MOTION_TARGETS = [
@@ -47,6 +47,12 @@ function keyframesFor(element: HTMLElement): Keyframe[] {
 export function createHomeMotionController(scope: HTMLElement) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const visited = new WeakSet<HTMLElement>();
+  /** Blocos escondidos de antemão: sem isso, o bloco aparece, some e volta (pisca). */
+  const pending = new Set<HTMLElement>();
+  const show = (target: HTMLElement) => {
+    if (pending.delete(target)) target.style.removeProperty("opacity");
+  };
+  const showAll = () => [...pending].forEach(show);
   const running = new Map<Animation, HTMLElement>();
   const stopWithin = (container: Element) => {
     for (const [animation, target] of running) {
@@ -58,14 +64,20 @@ export function createHomeMotionController(scope: HTMLElement) {
   };
   const stop = () => stopWithin(scope);
   const onPreference = () => {
-    if (reduced.matches) stop();
+    if (reduced.matches) {
+      stop();
+      showAll();
+    }
   };
   const onVisibility = () => {
     if (document.hidden) stop();
   };
   const onFocus = (event: FocusEvent) => {
-    if (event.target instanceof Element)
-      stopWithin(event.target.closest("section") ?? event.target);
+    if (!(event.target instanceof Element)) return;
+    const container = event.target.closest("section") ?? event.target;
+    for (const target of pending)
+      if (container.contains(target) || target.contains(container)) show(target);
+    stopWithin(container);
   };
   reduced.addEventListener("change", onPreference);
   document.addEventListener("visibilitychange", onVisibility);
@@ -77,6 +89,7 @@ export function createHomeMotionController(scope: HTMLElement) {
     for (const target of targets) {
       if (visited.has(target)) continue;
       visited.add(target);
+      show(target);
       if (reduced.matches || document.hidden || target.contains(document.activeElement)) continue;
       if (typeof target.animate !== "function") continue;
       try {
@@ -101,13 +114,25 @@ export function createHomeMotionController(scope: HTMLElement) {
     }
   };
 
+  /** Esconde antes de pintar os blocos que ainda vão entrar na tela. */
+  const prepare = (targets: readonly HTMLElement[]) => {
+    if (reduced.matches || typeof scope.animate !== "function") return;
+    for (const target of targets) {
+      if (visited.has(target) || target.contains(document.activeElement)) continue;
+      pending.add(target);
+      target.style.opacity = "0";
+    }
+  };
+
   return {
     reveal,
+    prepare,
     enter(section: HTMLElement) {
       reveal(findMotionTargets(section));
     },
     dispose() {
       stop();
+      showAll();
       reduced.removeEventListener("change", onPreference);
       document.removeEventListener("visibilitychange", onVisibility);
       scope.removeEventListener("focusin", onFocus);
@@ -116,7 +141,8 @@ export function createHomeMotionController(scope: HTMLElement) {
 }
 
 export function useHomeMotion(anchor: RefObject<HTMLElement>) {
-  useEffect(() => {
+  // Antes da pintura: os blocos já nascem escondidos e só aparecem animando.
+  useLayoutEffect(() => {
     const scope = anchor.current?.closest<HTMLElement>(".kifer-landing");
     if (!scope || typeof window.matchMedia !== "function") return;
     const controller = createHomeMotionController(scope);
@@ -131,9 +157,11 @@ export function useHomeMotion(anchor: RefObject<HTMLElement>) {
             arrived.forEach((target) => observer?.unobserve(target));
             controller.reveal(arrived);
           },
-          { threshold: 0.12, rootMargin: "0px 0px -6% 0px" },
+          { threshold: 0, rootMargin: "0px 0px -8% 0px" },
         );
-        findMotionTargets(scope).forEach((target) => observer?.observe(target));
+        const targets = findMotionTargets(scope);
+        controller.prepare(targets);
+        targets.forEach((target) => observer?.observe(target));
       }
     } catch {
       observer?.disconnect();

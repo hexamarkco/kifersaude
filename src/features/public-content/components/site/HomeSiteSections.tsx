@@ -91,11 +91,11 @@ export function HomeOverview() {
               return (
                 <li key={path.id}>
                   <TextLink href={path.href} className="site-home-path">
-                    <Icon aria-hidden="true" className="site-home-path-icon" />
-                    <span className="site-home-path-title">
-                      {path.title}
-                      <ArrowRight aria-hidden="true" />
+                    <span className="site-home-path-top">
+                      <Icon aria-hidden="true" className="site-home-path-icon" />
+                      <ArrowRight aria-hidden="true" className="site-home-path-arrow" />
                     </span>
+                    <span className="site-home-path-title">{path.title}</span>
                     <span className="site-home-path-text">{path.text}</span>
                   </TextLink>
                 </li>

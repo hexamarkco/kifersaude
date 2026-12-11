@@ -46,7 +46,8 @@ export const OPERATOR_LANDING_SLUGS = [
   'unimed',
   'medsenior',
   'assim-saude',
-  'hapvida-notredame',
+  'hapvida',
+  'notredame-intermedica',
   'leve-saude',
   'klini',
 ] as const;

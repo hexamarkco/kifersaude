@@ -1,6 +1,17 @@
 import { ArrowUpRight } from "lucide-react";
 import { Image, TextLink } from "../../../../design-system";
+import { findPartnerByLogo, type PartnerLogoBox } from "../../domain/homePartners";
 import type { PlanOperatorLink } from "../../domain/sitePages";
+import PartnerLogo from "./PartnerLogo";
+
+/** Caixa das logos nos cartões: menor que a faixa da /lp, mesmo peso visual entre elas. */
+const CARD_LOGO_BOX: PartnerLogoBox = { area: 2600, maxWidth: 132, maxHeight: 40 };
+
+function OperatorLogo({ logoPath }: { logoPath: string | null }) {
+  const partner = findPartnerByLogo(logoPath);
+  if (partner) return <PartnerLogo partner={partner} alt="" box={CARD_LOGO_BOX} />;
+  return logoPath ? <Image src={logoPath} alt="" loading="lazy" /> : null;
+}
 
 /** Lista de operadoras com link para a página de cada uma (home e /planos). */
 export default function SiteOperatorGrid({
@@ -14,9 +25,7 @@ export default function SiteOperatorGrid({
         <li key={operator.path}>
           <TextLink href={operator.path} className="site-operator">
             <span className="site-operator-logo">
-              {operator.logoPath && (
-                <Image src={operator.logoPath} alt="" loading="lazy" />
-              )}
+              <OperatorLogo logoPath={operator.logoPath} />
             </span>
             <span className="site-operator-name">
               {operator.name}

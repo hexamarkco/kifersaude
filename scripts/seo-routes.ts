@@ -16,7 +16,8 @@ export const indexablePublicRoutes = [
   '/planos/unimed',
   '/planos/medsenior',
   '/planos/assim-saude',
-  '/planos/hapvida-notredame',
+  '/planos/hapvida',
+  '/planos/notredame-intermedica',
   '/planos/leve-saude',
   '/planos/klini',
 ] as const;

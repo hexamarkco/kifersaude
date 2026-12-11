@@ -285,10 +285,6 @@
   left: var(--logo-left);
   top: var(--logo-top);
 }
-.painel-theme.kifer-ds.kifer-landing .logo-notredame {
-  mask-image: url("/images/operators/notredame-saude.svg");
-  -webkit-mask-image: url("/images/operators/notredame-saude.svg");
-}
 .painel-theme.kifer-ds.kifer-landing .logo-motion-toggle .kds-button-content {
   display: flex;
   align-items: center;

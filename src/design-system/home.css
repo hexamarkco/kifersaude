@@ -2841,18 +2841,6 @@
   overflow: visible;
 }
 
-.painel-theme.kifer-ds.kifer-landing .logo-notredame {
-  background: #001453;
-  mask-size: 100% 100%;
-  mask-repeat: no-repeat;
-  -webkit-mask-size: 100% 100%;
-  -webkit-mask-repeat: no-repeat;
-}
-
-.painel-theme.kifer-ds.kifer-landing .logo-notredame img {
-  opacity: 0;
-}
-
 .painel-theme.kifer-ds.kifer-landing .logo-motion-toggle {
   display: grid;
   place-items: center;

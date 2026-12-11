@@ -4,7 +4,7 @@ export type Partner = {
   size: readonly [number, number];
   bounds: readonly [number, number, number, number];
   opticalScale: number;
-  variant?: "medsenior" | "notredame";
+  variant?: "medsenior";
 };
 
 // Optical bounds preserve original artwork. MedSênior is measured by the letters,
@@ -68,12 +68,11 @@ export const homePartners: readonly Partner[] = [
     opticalScale: 1.04,
   },
   {
-    src: "/images/operators/notredame-saude.svg",
-    label: "NotreDame Saúde",
+    src: "/images/operators/notredame-saude-azul.svg",
+    label: "NotreDame Intermédica",
     size: [1366.05, 309.23],
     bounds: [0, 0, 1366.05, 309.23],
     opticalScale: 1.06,
-    variant: "notredame",
   },
   {
     src: "/images/operators/leve.svg",
@@ -91,10 +90,15 @@ export const homePartners: readonly Partner[] = [
   },
 ];
 
-/** Logos com o mesmo peso visual: todas ocupam a mesma área, sem passar da caixa máxima. */
-export const PARTNER_LOGO_BOX = { area: 3800, maxWidth: 150, maxHeight: 50 } as const;
+export function findPartnerByLogo(src: string | null): Partner | undefined {
+  return src ? homePartners.find((partner) => partner.src === src) : undefined;
+}
 
-export function getPartnerLogoLayout(partner: Partner, box = PARTNER_LOGO_BOX) {
+/** Logos com o mesmo peso visual: todas ocupam a mesma área, sem passar da caixa máxima. */
+export type PartnerLogoBox = { area: number; maxWidth: number; maxHeight: number };
+export const PARTNER_LOGO_BOX: PartnerLogoBox = { area: 3800, maxWidth: 150, maxHeight: 50 };
+
+export function getPartnerLogoLayout(partner: Partner, box: PartnerLogoBox = PARTNER_LOGO_BOX) {
   const [x, y, right, bottom] = partner.bounds;
   const width = right - x,
     height = bottom - y;

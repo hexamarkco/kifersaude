@@ -24,3 +24,13 @@ export function getOperatorLandingPath(slug: string): string {
 export function getOperatorQuotePath(slug: string): string {
   return `/cotacao?operadora=${encodeURIComponent(slug)}`;
 }
+
+/** Endereços antigos que continuam funcionando, levando para a página atual. */
+const RENAMED_OPERATOR_SLUGS: Readonly<Record<string, string>> = {
+  'hapvida-notredame': 'hapvida',
+};
+
+export function getRenamedOperatorLandingPath(slug: string | undefined): string | null {
+  const current = slug ? RENAMED_OPERATOR_SLUGS[slug] : undefined;
+  return current ? getOperatorLandingPath(current) : null;
+}

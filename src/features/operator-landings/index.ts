@@ -12,6 +12,7 @@ export {
   getOperatorLandingByPath,
   getOperatorLandingPath,
   getOperatorQuotePath,
+  getRenamedOperatorLandingPath,
   listOperatorLandingPages,
 } from './data/operatorLandingRepository';
 export { default as OperatorLandingScreen } from './OperatorLandingScreen';

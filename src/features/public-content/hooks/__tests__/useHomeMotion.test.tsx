@@ -122,6 +122,27 @@ motionTest(
   },
 );
 motionTest(
+  "blocks waiting below the fold start hidden and only reappear through their entrance",
+  (env) => {
+    const { controller, section } = env.fixture();
+    const targets = [...section.querySelectorAll<HTMLElement>(".hero-copy, .hero-photo")];
+    controller.prepare(targets);
+    assert.ok(targets.every((target) => target.style.opacity === "0"));
+    controller.enter(section);
+    assert.equal(env.animations.length, 2);
+    assert.ok(targets.every((target) => target.style.opacity === ""));
+    controller.prepare(targets);
+    assert.ok(targets.every((target) => target.style.opacity === ""));
+  },
+);
+motionTest("disposal never leaves content hidden", (env) => {
+  const { controller, section } = env.fixture();
+  const photo = section.querySelector<HTMLElement>(".hero-photo")!;
+  controller.prepare([photo]);
+  controller.dispose();
+  assert.equal(photo.style.opacity, "");
+});
+motionTest(
   "reduced motion leaves the content at rest and changing preference stops running effects",
   (env) => {
     const { controller, section } = env.fixture();

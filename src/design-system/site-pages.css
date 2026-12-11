@@ -123,6 +123,16 @@
   height: 32px;
   object-fit: contain;
 }
+.painel-theme.kifer-ds.kifer-landing .site-operator-logo .logo-crop img {
+  position: absolute;
+  left: var(--logo-left);
+  top: var(--logo-top);
+  width: var(--logo-image-width);
+  height: var(--logo-image-height);
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+}
 .painel-theme.kifer-ds.kifer-landing .site-operator-name {
   display: flex;
   align-items: center;
@@ -216,24 +226,29 @@
 .painel-theme.kifer-ds.kifer-landing .site-home-path:hover {
   border-color: var(--landing-action);
 }
+.painel-theme.kifer-ds.kifer-landing .site-home-path-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
 .painel-theme.kifer-ds.kifer-landing .site-home-path-icon {
   width: 24px;
   height: 24px;
   color: var(--landing-action);
 }
-.painel-theme.kifer-ds.kifer-landing .site-home-path-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 18px;
-  font-weight: 600;
-}
-.painel-theme.kifer-ds.kifer-landing .site-home-path-title svg {
+.painel-theme.kifer-ds.kifer-landing .site-home-path-arrow {
   flex: none;
   width: 18px;
   height: 18px;
   color: var(--landing-action);
+}
+/* Títulos reservam duas linhas: as descrições começam na mesma altura em todos os cartões. */
+.painel-theme.kifer-ds.kifer-landing .site-home-path-title {
+  min-height: calc(2 * 1.35em);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
 }
 .painel-theme.kifer-ds.kifer-landing .site-home-path-text {
   font-size: 16px;
@@ -357,6 +372,9 @@
   .painel-theme.kifer-ds.kifer-landing .site-home-paths ul {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
+  }
+  .painel-theme.kifer-ds.kifer-landing .site-home-path-title {
+    min-height: 0;
   }
   .painel-theme.kifer-ds.kifer-landing .site-home-path {
     padding: 20px;
@@ -602,12 +620,13 @@
     transform: translateY(-4px);
     box-shadow: 0 18px 32px -24px #38271c66;
   }
-  .painel-theme.kifer-ds.kifer-landing :is(.site-home-path-title, .site-operator-name) svg,
+  .painel-theme.kifer-ds.kifer-landing .site-home-path-arrow,
+  .painel-theme.kifer-ds.kifer-landing .site-operator-name svg,
   .painel-theme.kifer-ds.kifer-landing .site-home-questions svg,
   .painel-theme.kifer-ds.kifer-landing .site-home-path-icon {
     transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .painel-theme.kifer-ds.kifer-landing .site-home-path:hover .site-home-path-title svg,
+  .painel-theme.kifer-ds.kifer-landing .site-home-path:hover .site-home-path-arrow,
   .painel-theme.kifer-ds.kifer-landing .site-home-questions a:hover svg {
     transform: translateX(4px);
   }
@@ -617,10 +636,10 @@
   .painel-theme.kifer-ds.kifer-landing .site-home-path:hover .site-home-path-icon {
     transform: scale(1.12) rotate(-4deg);
   }
-  .painel-theme.kifer-ds.kifer-landing .site-operator-logo img {
+  .painel-theme.kifer-ds.kifer-landing .site-operator-logo > * {
     transition: transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .painel-theme.kifer-ds.kifer-landing .site-operator:hover .site-operator-logo img {
+  .painel-theme.kifer-ds.kifer-landing .site-operator:hover .site-operator-logo > * {
     transform: scale(1.06);
   }
   .painel-theme.kifer-ds.kifer-landing .site-home-questions a {

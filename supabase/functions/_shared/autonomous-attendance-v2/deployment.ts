@@ -1,7 +1,7 @@
 import type { RuntimeModelProfile } from '../ai-router.ts';
 import { readStyleLibrary } from './domain/style.ts';
 
-export const V2_DEPLOYMENT_VERSION = 'kifer-v2-2026-12-07.1';
+export const V2_DEPLOYMENT_VERSION = 'kifer-v2-2026-12-08.1';
 export const V2_MODEL_PROFILE: RuntimeModelProfile = { version: V2_DEPLOYMENT_VERSION, model: 'gpt-6-luna', reasoningEffort: 'medium' };
 export const V2_ADVISOR_NAME = 'Luiza Kifer';
 export const V2_STYLE_LIBRARY = readStyleLibrary({

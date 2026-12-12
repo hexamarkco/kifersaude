@@ -4,6 +4,67 @@ import { confirmed, FIELDS, INTENTS, isRecord, hasDeclaredThirdPartyCompany, men
 import { selectStyleExamples, type StyleLibrary, type StyleTrace } from './style.ts';
 import { resolveAdultParticipation, resolveInvitedAdultAge } from './adult-participation.ts';
 
+/** Questions refer only to confirmed participants. Never interpolate arbitrary
+ * customer/model labels into fixed copy. Unknown relationships use a neutral
+ * beneficiary reference rather than assuming the interlocutor participates. */
+export function qualificationAudience(state: V2State): {subject: string; possessive: string; plural: boolean; self: boolean; couple: boolean} {
+  const lives = confirmed(state, 'beneficiaries') ?? [];
+  const count = confirmed(state, 'beneficiaryCount');
+  const key = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const own = (life: Values['beneficiaries'][number]) => /^(?:self|eu|cliente|interlocutor[a]?)$/.test(key(life.id))
+    || /^(?:eu|cliente|propri[oa] cliente|interlocutor[a]?)$/.test(key(life.label));
+  const kin: Record<string, [string, string]> = {
+    mae: ['Sua mãe', 'da sua mãe'], pai: ['Seu pai', 'do seu pai'],
+    marido: ['Seu marido', 'do seu marido'], esposo: ['Seu esposo', 'do seu esposo'],
+    esposa: ['Sua esposa', 'da sua esposa'], mulher: ['Sua esposa', 'da sua esposa'],
+    filho: ['Seu filho', 'do seu filho'], filha: ['Sua filha', 'da sua filha'],
+    irmao: ['Seu irmão', 'do seu irmão'], irma: ['Sua irmã', 'da sua irmã'],
+    'avó': ['Sua avó', 'da sua avó'], 'avô': ['Seu avô', 'do seu avô'],
+    neto: ['Seu neto', 'do seu neto'], neta: ['Sua neta', 'da sua neta'],
+    tia: ['Sua tia', 'da sua tia'], tio: ['Seu tio', 'do seu tio'],
+    sogra: ['Sua sogra', 'da sua sogra'], sogro: ['Seu sogro', 'do seu sogro'],
+    companheira: ['Sua companheira', 'da sua companheira'], companheiro: ['Seu companheiro', 'do seu companheiro'],
+  };
+  if ((count ?? lives.length) > 1) {
+    const couple = count === 2 && lives.length === 2 && lives.some(own) &&
+      lives.some(life => /^(?:espos[oa]|marido|mulher|companheir[oa])$/.test(key(life.label).replace(/^(?:minha|meu|sua|seu) /, '')));
+    return { subject: couple ? 'Vocês' : 'As pessoas que vão entrar no plano',
+      possessive: couple ? 'de vocês' : 'das pessoas que vão entrar no plano', plural: true, self: lives.some(own), couple };
+  }
+  if (lives.length === 1) {
+    const life = lives[0];
+    const raw = life.label.toLowerCase().trim().replace(/^(?:minha|meu|sua|seu) /, '');
+    const relation = kin[raw] ?? kin[key(raw)];
+    if (relation) return { subject: relation[0], possessive: relation[1], plural: false, self: false, couple: false };
+    if (own(life) || /^(?:titular)$/.test(key(life.label))) return { subject: 'Você', possessive: 'do seu plano', plural: false, self: true, couple: false };
+    return { subject: 'A pessoa que vai entrar no plano', possessive: 'da pessoa que vai entrar no plano', plural: false, self: false, couple: false };
+  }
+  return { subject: 'A pessoa que vai entrar no plano', possessive: 'da pessoa que vai entrar no plano', plural: false, self: false, couple: false };
+}
+export function companyPresenceQuestion(state: V2State, clarify = false): string {
+  const a = qualificationAudience(state);
+  const subject = a.plural ? (a.couple ? 'Algum de vocês' : 'Alguma das pessoas que vão entrar no plano') : a.subject;
+  return subject + (clarify ? ' tem CNPJ ou MEI?' : ' possui CNPJ ou MEI?');
+}
+function beneficiaryQuestion(state: V2State, field: Field | null): string | null {
+  const a = qualificationAudience(state);
+  const subject = a.subject.charAt(0).toLowerCase() + a.subject.slice(1);
+  if (field === 'companyPresence') return companyPresenceQuestion(state);
+  if (field === 'currentMonthlyPremium') {
+    return a.plural ? (a.couple ? 'Se não se importar em informar, quanto vocês pagam atualmente no plano de saúde?' : 'Se não se importar em informar, qual é o valor mensal do plano de saúde das pessoas que vão entrar?')
+      : a.self ? 'Se não se importar em informar, quanto paga atualmente no plano de saúde?'
+      : 'Se não se importar em informar, quanto ' + subject + ' paga atualmente no plano de saúde?';
+  }
+  // Keep the natural writer for the ordinary self-service case. For a known
+  // non-interlocutor beneficiary the backend anchors the current-plan question.
+  if (!a.self || a.plural) {
+    if (field === 'hasCurrentPlan') return a.plural ? (a.couple ? 'Vocês já têm algum plano de saúde atualmente?' : 'As pessoas que vão entrar já têm algum plano de saúde atualmente?') : a.subject + ' já tem algum plano de saúde atualmente?';
+    if (field === 'currentOperator') return 'Qual é a operadora do plano de saúde ' + a.possessive + '?';
+    if (field === 'currentPlanName') return 'Qual é o nome do plano de saúde ' + a.possessive + '?';
+  }
+  return null;
+}
+
 export type GenerationRequest = { stage: 'interpret' | 'write'; systemPrompt: string; userPrompt: string;
   validate: (text: string) => void };
 export type Generator = (request: GenerationRequest) => Promise<string>;
@@ -47,7 +108,7 @@ adultParticipation é yes/no e só interpreta uma resposta ao convite explícito
 Respostas informais devem ser interpretadas pelo contexto da última pergunta. Se perguntou a idade do titular e ele respondeu apenas '5.3' ou '5,3', isso pode representar 53 anos em tom de brincadeira, não uma idade decimal nem uma dúvida incompreensível. Considere a idade quando o contexto for inequívoco; se houver dúvida real, confirme com naturalidade e sem ignorar informações já dadas. Expressões como 'cinquentinha' e 'trintou' também dependem do contexto; não invente uma idade exata quando for aproximada.
 Duas vidas de 80 anos são duas pessoas distintas, cada uma com idade 80. Parentes mencionados no plano atual não entram automaticamente na nova cotação.
 Ao corrigir idade/composição preserve todas as outras pessoas confirmadas e use correction true. Para retirar alguém explicitamente da cotação, inclua removedBeneficiaryIds com seus IDs. Nunca remova pessoas por omissão. Não atribua idade sem evidência.
-companyPresence e hasCurrentPlan são yes/no. companyPresence significa que o cliente informou possuir CNPJ ou MEI. Excepcionalmente, se o próprio cliente mencionar expressamente CNPJ ou MEI de outra pessoa, registre companyPresence yes, companyHolder third_party e companyHolderRelation com o parentesco declarado, sem inferir elegibilidade ou propriedade. Nunca sugira, introduza ou presuma CNPJ de terceiros. Uma resposta simples sim, não, uma menção a parentes ou a composição familiar nunca autoriza inferir CNPJ de outra pessoa. Se for próprio, companyHolder self; se for de outro beneficiário já confirmado, beneficiary. companyType mei/cnpj descreve a empresa informada. companyHolderParticipates yes/no registra se o titular também entrará no plano, companyLink é texto sobre vínculo societário ou empregatício declarado, inclusive ausência de vínculo. Nunca conclua elegibilidade. Tenho MEI confirma companyPresence yes e companyType mei; querer usar MEI sem indicar que existe não confirma presença. À pergunta se tem CNPJ ou MEI, respostas como CPF, pelo CPF e pessoa física indicam cotação como pessoa física, com targetModality pf e companyPresence no se o cliente não declarou possuir empresa. Se disser que possui empresa e prefere cotar pelo CPF, preserve companyPresence yes e targetModality pf. Menções ao CPF como documento em outros contextos não respondem à existência de empresa. Operadora do plano de saúde atual confirma hasCurrentPlan yes; operadora odontológica não confirma. Uma resposta curta como Assim, Leve, Amil, Klini, Unimed ou Bradesco à pergunta se possui plano de saúde atual identifica a operadora atual e confirma hasCurrentPlan yes. Assim e Leve, nesse contexto, são marcas, não respostas vagas. Fora desse contexto não presuma plano vigente. currentModality pf/company/collective, targetModality pf/mei/company/collective.
+companyPresence e hasCurrentPlan são yes/no. companyPresence significa que foi informado CNPJ ou MEI de uma pessoa que vai entrar no plano, ou que o cliente mencionou espontaneamente uma empresa de terceiro para o corretor avaliar. Distinga interlocutor e beneficiário: se a pessoa busca plano apenas para a mãe, uma resposta sobre a empresa da mãe é companyHolder beneficiary, nunca third_party. Não atribua ao beneficiário dados do interlocutor que não vai entrar. Uma resposta sim à pergunta sobre o beneficiário refere-se a ele, não ao interlocutor. Excepcionalmente, se o próprio cliente mencionar expressamente CNPJ ou MEI de outra pessoa, registre companyPresence yes, companyHolder third_party e companyHolderRelation com o parentesco declarado, sem inferir elegibilidade ou propriedade. Nunca sugira, introduza ou presuma CNPJ de terceiros. Uma resposta simples sim, não, uma menção a parentes ou a composição familiar nunca autoriza inferir CNPJ de outra pessoa. Se for do interlocutor que participa do plano, companyHolder self; se for de outro beneficiário já confirmado, beneficiary. Se o interlocutor não participa e declara espontaneamente empresa própria para a cotação, trate como terceiro e não como empresa do beneficiário. companyType mei/cnpj descreve a empresa informada. companyHolderParticipates yes/no registra se o titular também entrará no plano, companyLink é texto sobre vínculo societário ou empregatício declarado, inclusive ausência de vínculo. Nunca conclua elegibilidade. Tenho MEI confirma companyPresence yes e companyType mei; querer usar MEI sem indicar que existe não confirma presença. À pergunta se tem CNPJ ou MEI, respostas como CPF, pelo CPF e pessoa física indicam cotação como pessoa física, com targetModality pf e companyPresence no se o cliente não declarou possuir empresa. Se disser que possui empresa e prefere cotar pelo CPF, preserve companyPresence yes e targetModality pf. Menções ao CPF como documento em outros contextos não respondem à existência de empresa. Operadora do plano de saúde atual confirma hasCurrentPlan yes; operadora odontológica não confirma. Uma resposta curta como Assim, Leve, Amil, Klini, Unimed ou Bradesco à pergunta se possui plano de saúde atual identifica a operadora atual e confirma hasCurrentPlan yes. Assim e Leve, nesse contexto, são marcas, não respostas vagas. Fora desse contexto não presuma plano vigente. currentModality pf/company/collective, targetModality pf/mei/company/collective.
 Cancelamento já ocorrido de um plano anterior confirma cancelledPreviousPlan yes, não recusa da cotação. Querer cancelar no futuro não significa que já cancelou. Se ficou sem plano, hasCurrentPlan é no. previousOperator é a operadora do plano cancelado, nunca currentOperator; não deduza que ainda tem plano ao citar uma operadora antiga. cancellationReason é o motivo declarado do cancelamento, distinto da expectativa goal para o novo plano. Capture esses dados espontâneos e aproveite a operadora já identificada na conversa quando o cliente claramente se referir ao mesmo plano. Não invente motivo ou cancelamento quando disser apenas que nunca teve plano.
 companyNumber é o número do CNPJ/MEI informado, como texto. Não peça CPF nem complete números ausentes. Recusar um número ou não responder um campo opcional não significa recusar a cotação nem não possuir empresa. Registre declined/unknown só para o campo correspondente.
 companyOpenedAt é a data ou antiguidade declarada. city é cidade de residência, neighborhood é bairro ou região de residência dentro da cidade, state é UF válida. Não derive UF de DDD; uma cidade inequivocamente identificada pode fornecer sua UF, se houver dúvida deixe em aberto.
@@ -107,12 +168,17 @@ export function validateWrittenReply(raw: string, state: V2State, decision: Deci
   const thirdPartySuggestion = mentionsThirdPartyCompany(normalized)
     || /\b(?:cnpj|mei|empresa)\b.{0,100}\b(?:de terceiros?|de outra pessoa|de alguem|de familiar|de parentes?|de amigos?|outra pessoa|alguem da familia|ou alguem|ou algum familiar|emprestado|em nome de outra)\b/.test(normalized)
     || /\b(?:outra pessoa|alguem da familia|algum familiar|algum parente|terceiros?)\b.{0,100}\b(?:cnpj|mei|empresa)\b/.test(normalized);
-  if (thirdPartySuggestion && (decision.field === 'companyPresence' || !hasDeclaredThirdPartyCompany(state)))
+  const expectedCompanyQuestion = companyPresenceQuestion(state, decision.action === 'clarify')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const authorizedBeneficiaryQuestion = decision.field === 'companyPresence' && askedText.trim() === expectedCompanyQuestion;
+  const safeCompanyPrefix = authorizedBeneficiaryQuestion &&
+    /^(?:(?:oi|ola|bom dia|boa tarde|boa noite|tudo bem por aqui|recebi, obrigada|recebi, obrigado|entendi|certo|perfeito)[!.]\s*)*$/.test(normalized.replace(expectedCompanyQuestion, '').trim());
+  if (thirdPartySuggestion && !safeCompanyPrefix && (decision.field === 'companyPresence' || !hasDeclaredThirdPartyCompany(state)))
     throw new Error('Não sugira CNPJ ou MEI de terceiros. Pergunte apenas se o cliente possui CNPJ ou MEI.');
   if (questions && ['companyHolderParticipates', 'companyLink'].includes(decision.field ?? '') && !hasDeclaredThirdPartyCompany(state))
     throw new Error('Só pergunte sobre titular ou vínculo se o cliente informou CNPJ de terceiro.');
-  if (questions && decision.field === 'companyPresence' &&
-    !/\b(?:cnpj|mei|empresa)\b/.test(askedText)) throw new Error('Pergunte apenas se o cliente possui CNPJ ou MEI.');
+  if (questions && decision.field === 'companyPresence' && !safeCompanyPrefix)
+    throw new Error('Pergunte sobre CNPJ ou MEI somente das pessoas que vão entrar no plano.');
   if (questions && decision.field !== 'state' && /(?:qual|que)\s+estado|\buf\b|cidade\s+e\s+estado/.test(askedText)) throw new Error('Não peça estado ou UF quando perguntar residência.');
   if (questions && decision.field === 'state' && !/\bestado\b|\buf\b/.test(askedText)) throw new Error('Confirme somente o estado da residência.');
   if (questions && decision.field === 'city') {
@@ -531,7 +597,7 @@ export async function runV2Turn(params: {
   if (!fresh.length) throw new Error('Turno V2 sem mensagem nova.');
   const lastAi = params.messages.filter((message) => message.role === 'ai').at(-1);
   const request = {
-    state: previous, lastSentQuestion: previous.lastQuestion, lastAi,
+    state: previous, beneficiaryAudience: qualificationAudience(previous), lastSentQuestion: previous.lastQuestion, lastAi,
     recentMessages: previous.cursor === null ? params.messages : params.messages.slice(-16),
     newMessages: fresh,
   };
@@ -583,10 +649,10 @@ Para adultParticipation, única exceção comercial, somente com residência con
 Para state, pergunte apenas em qual estado fica a cidade informada, sem presumir pela idade ou DDD. Para neighborhood pergunte em qual bairro a pessoa mora. A cidade já foi informada, não volte a perguntar cidade ou estado nessa mensagem.
 Para city, se a pessoa exigiu uma unidade hospitalar, maternidade, clínica ou laboratório específico, pergunte SOMENTE a cidade de residência, sem bairro. Exemplo Vocês moram em qual cidade? Se a pessoa também mencionou uma cidade na conversa, pode confirmar com delicadeza Vocês moram em Belo Horizonte mesmo?, mas somente se houver esse indício textual. Nunca deduza a residência pela localização de um hospital ou pelo DDD. Nos outros atendimentos, pergunte apenas a cidade inicialmente, por exemplo Em qual cidade vocês moram? O campo neighborhood será perguntado separadamente se a cidade for capital. Não pergunte estado nem UF quando o campo autorizado for city. Quando houver unidade específica como condição decisiva, o bairro não bloqueia a cotação mesmo em capitais.
 Explique o motivo somente se trouxer algo útil ao cliente, dentro da própria fala, como pra eu ver opções com atendimento perto de vocês. Não acrescente uma explicação automática depois de perguntar a idade ou frases soltas como ela entra no valor da cotação. CNPJ/MEI permite ver também opções empresariais, sem garantia de preço menor ou acesso a um produto.
-A situação do plano de saúde atual, o objetivo, a operadora de saúde, o produto médico e a mensalidade de saúde devem ser perguntados quando pendentes e pertinentes; não investigue plano odontológico. Se o cliente só mencionou odontológico e não está claro se tem plano de saúde, pergunte se também possui plano de saúde; não insista se o cliente não souber ou não quiser informar. A existência de CNPJ de terceiro só pode ser mencionada se o próprio cliente já a declarou expressamente. Nunca ofereça ou sugira essa possibilidade. Evite repetir literalmente a resposta anterior, principalmente quando a próxima pergunta basta.
+A situação do plano de saúde atual, o objetivo, a operadora de saúde, o produto médico e a mensalidade de saúde devem se referir somente aos beneficiários confirmados, não ao interlocutor que não vai entrar. Quando só a mãe participa, pergunte sobre ela; quando várias pessoas participam, pergunte sobre as pessoas que vão entrar. Esses dados devem ser perguntados quando pendentes e pertinentes; não investigue plano odontológico. Se o cliente só mencionou odontológico e não está claro se tem plano de saúde, pergunte se também possui plano de saúde; não insista se o cliente não souber ou não quiser informar. A existência de CNPJ de terceiro só pode ser mencionada se o próprio cliente já a declarou expressamente. Nunca ofereça ou sugira essa possibilidade. Evite repetir literalmente a resposta anterior, principalmente quando a próxima pergunta basta.
 Se o cliente cancelou um plano, previousOperator pergunta de qual operadora era, e cancellationReason pergunta o que levou ao cancelamento. Aproveite esse contexto, como Entendi, vocês cancelaram há pouco. Qual era a operadora? Faça somente a pergunta do campo escolhido, uma por mensagem. Não pergunte de novo se já informou, não faça análise de carências ou elegibilidade e não diga que esses dados são necessários para cotar. Recusa, silêncio ou desconhecimento não impedem continuar.
 Para goal, se tem plano atual, pergunte o que deseja melhorar ou buscar nessa cotação, sem presumir troca de operadora. Se não tem plano, pergunte o que espera ou considera importante no novo plano. Se já explicou, aproveite a informação sem perguntar outra vez.
-Para companyPresence, pergunte somente Você possui CNPJ ou MEI? Se for preciso reformular, pergunte sobre empresa no nome do cliente, nunca sobre CNPJ de parentes, outras pessoas ou empresas de terceiros. Se responder não, avance para os dados restantes. Se responder sim, peça o número opcionalmente. Somente se o cliente mencionar expressamente que o CNPJ é de outra pessoa, para companyHolderParticipates pergunte se o titular informado também vai entrar no plano; se não entrar, para companyLink pergunte se o cliente tem vínculo societário ou empregatício com a empresa. Registre a resposta e prossiga mesmo sem vínculo, sem aprovar ou excluir nenhuma modalidade. Para currentPlanName, pergunte qual é o nome do plano atual, sem repetir a operadora já informada. Para currentMonthlyPremium, sempre ofereça uma pergunta sobre quanto o cliente paga atualmente pelo plano de saúde quando a cobertura atual está confirmada e ainda não informou nem recusou o valor. Priorize antes de outros dados opcionais quando o objetivo é preço. Deixe explícito que pode optar por não responder, por exemplo Se não se importar em informar, quanto paga atualmente no plano de saúde? Não insista nem transforme a resposta em condição para cotar. Não sugira valores nem prometa economia. Para companyNumber, peça o número do CNPJ/MEI gentilmente, com palavras simples, e deixe a pessoa à vontade se não tiver agora. Ele é opcional. Não transforme a recusa ou o silêncio sobre esse número em obstáculo para continuar.
+Para companyPresence, use a pergunta autorizada pelo motor para os beneficiários confirmados. A mãe, marido ou outra pessoa que participa do plano NÃO é terceiro para esta finalidade. Nunca pergunte sobre empresa de parentes ou outras pessoas que não vão entrar, salvo declaração espontânea do cliente. Para companyNumber, peça o número da empresa já informada, não de outra pessoa. Se responder não, avance para os dados restantes. Se responder sim, peça o número opcionalmente. Somente se o cliente mencionar expressamente que o CNPJ é de outra pessoa, para companyHolderParticipates pergunte se o titular informado também vai entrar no plano; se não entrar, para companyLink pergunte se o cliente tem vínculo societário ou empregatício com a empresa. Registre a resposta e prossiga mesmo sem vínculo, sem aprovar ou excluir nenhuma modalidade. Para currentPlanName, pergunte qual é o nome do plano atual, sem repetir a operadora já informada. Para currentMonthlyPremium, sempre ofereça uma pergunta sobre quanto o cliente paga atualmente pelo plano de saúde quando a cobertura atual está confirmada e ainda não informou nem recusou o valor. Priorize antes de outros dados opcionais quando o objetivo é preço. Deixe explícito que pode optar por não responder, por exemplo Se não se importar em informar, quanto paga atualmente no plano de saúde? Não insista nem transforme a resposta em condição para cotar. Não sugira valores nem prometa economia. Para companyNumber, peça o número do CNPJ/MEI gentilmente, com palavras simples, e deixe a pessoa à vontade se não tiver agora. Ele é opcional. Não transforme a recusa ou o silêncio sobre esse número em obstáculo para continuar.
 Quando o cliente indicar que quer cotar pelo CPF, aproveite a preferência por pessoa física e siga para o campo autorizado. Pode dizer Certo, vamos ver como pessoa física. Não confirme que a pessoa tem CPF nem peça o número do documento. Se o motivo for essential_information_needed ou previous_question_unresolved, esclareça o que precisa saber com palavras diferentes e simples, sem repetir a mesma pergunta depois de uma frase de acolhimento. Não peça aproximações de idades, não pressione nem insista além da ação autorizada.
 Não use travessão, meia-risca, dois-pontos, tags ou detalhes internos. Não narre o questionário.
 Nunca garanta preço, aceitação, rede, migração ou carência. Não faça análise de elegibilidade nem pesquisa ou recomendação de planos.
@@ -598,18 +664,19 @@ Se complete, encerre a coleta em primeira pessoa com Já tenho as informações 
 Para answer, responda à pergunta geral com conteúdo útil e seguro, sem preços, rede ou regras específicas de produto. Se perguntarem com quais planos trabalhamos, explique que trabalhamos com diferentes operadoras, por exemplo Amil, SulAmérica, Bradesco e NotreDame, e que as opções variam conforme a região e modalidade, sem garantir disponibilidade. Nunca responda apenas que precisa conferir quando a pergunta for geral. Não faça pergunta adicional.
 Memória e pendências são controle interno. Não envie briefing, resumo de qualificação ou listas de dados ao cliente ou como recado automático para a corretora.
 Retorne somente JSON {text,commercialClaims}, commercialClaims deve ser []. A ação e o campo são controlados pelo sistema, não os reproduza na saída.`;
+  const scopedQuestion = beneficiaryQuestion(state, decision.field);
   const fixedReply = decision.reason === 'customer_requested_exit' ? 'Tudo bem, vou encerrar por aqui.'
     : decision.reason === 'conversation_pause' ? (conversation.promised ? 'Pode mandar, sem problemas.' : (conversation.asksHow ? 'Tudo bem por aqui!' : (conversation.greeting || 'Oi') + '!'))
     : decision.reason === 'media_received_waiting' ? 'Recebi, obrigada!'
     : conversation.companyAttachment && decision.action === 'ask' && decision.field === 'hasCurrentPlan'
-      ? 'Recebi, obrigada! Você já tem algum plano de saúde atualmente?'
-    : decision.action === 'ask' && decision.field === 'companyPresence' ? 'Você possui CNPJ ou MEI?'
-    : decision.action === 'ask' && decision.field === 'currentMonthlyPremium' ? 'Se não se importar em informar, quanto paga atualmente no plano de saúde?'
+      ? 'Recebi, obrigada! ' + (scopedQuestion ?? 'Você já tem algum plano de saúde atualmente?')
+    : (decision.action === 'ask' || decision.action === 'clarify') && decision.field === 'companyPresence' ? companyPresenceQuestion(state, decision.action === 'clarify')
     : decision.reason === 'company_identity' ? 'Somos a Kifer Saúde, uma corretora de planos de saúde. Trabalhamos com diferentes operadoras, não somos uma operadora.'
     : decision.action === 'ask' && decision.field === 'hasCurrentPlan' && confirmed(state, 'hasDentalPlan') === 'yes'
-      ? 'Além do odontológico, você tem algum plano de saúde?' : null;
+      ? 'Além do odontológico, ' + qualificationAudience(state).subject.toLowerCase() + (qualificationAudience(state).plural ? ' têm algum plano de saúde?' : ' tem algum plano de saúde?')
+    : decision.action === 'ask' ? scopedQuestion : null;
   const written = fixedReply ? JSON.stringify({ text: fixedReply, commercialClaims: [] }) : await params.generate({ stage: 'write', systemPrompt: writerPrompt,
-    userPrompt: JSON.stringify({ action: decision, context: briefing, question: interpretation.question,
+    userPrompt: JSON.stringify({ action: decision, context: briefing, beneficiaryAudience: qualificationAudience(state), question: interpretation.question,
       recentMessages: params.messages.slice(-12), configVersion: params.configVersion,
       ...(styleReferences.length ? { styleReferences, styleLibraryVersion: styleTrace.libraryVersion } : {}) }),
     validate: (candidate) => { validateWrittenReply(candidate, state, decision, params.advisorName, lastAi?.content); } });

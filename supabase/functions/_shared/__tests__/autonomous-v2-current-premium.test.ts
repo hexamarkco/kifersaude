@@ -32,7 +32,7 @@ test('Nelson: Assim, then Preço, prioritizes optional current premium over CNPJ
     generate:async req=>req.stage==='interpret'?JSON.stringify({...empty,suggestedField:'companyNumber'}):JSON.stringify({text:'Qual é o número do MEI?',commercialClaims:[]})});
   expect(confirmed(next.state,'intent')).toBe('reduce_cost');
   expect(next.decision).toMatchObject({action:'ask',field:'currentMonthlyPremium',handoffCode:null});
-  expect(next.text).toBe('Se não se importar em informar, quanto paga atualmente no plano de saúde?');
+  expect(next.text).toBe('Se não se importar em informar, quanto vocês pagam atualmente no plano de saúde?');
   const refusal=message('Prefiro não informar',7);
   const last=await runV2Turn({previous:stateAfterSend(next),messages:[ai(next.text,6),refusal],now:date,configVersion:24,
     generate:async req=>req.stage==='interpret'?JSON.stringify({...empty,quoteDeclined:true,signals:[{messageId:refusal.id,quote:refusal.content}]}):JSON.stringify({text:'Se tiver à mão, pode me passar o número do MEI?',commercialClaims:[]})});

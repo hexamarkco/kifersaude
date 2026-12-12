@@ -335,8 +335,8 @@ async function searchOperationalData(supabase: SupabaseClient, params: Record<st
     supabase.from('leads').select('id,nome_completo,telefone,email,status,cidade,responsavel_id,updated_at').ilike('nome_completo', pattern).limit(limit),
     supabase.from('leads').select('id,nome_completo,telefone,email,status,cidade,responsavel_id,updated_at').ilike('telefone', pattern).limit(limit),
     supabase.from('leads').select('id,nome_completo,telefone,email,status,cidade,responsavel_id,updated_at').ilike('email', pattern).limit(limit),
-    supabase.from('comm_whatsapp_chats').select('id,lead_id,display_name,phone_number,last_message_text,last_message_at,unread_count,status').ilike('display_name', pattern).limit(limit),
-    supabase.from('comm_whatsapp_chats').select('id,lead_id,display_name,phone_number,last_message_text,last_message_at,unread_count,status').ilike('phone_number', pattern).limit(limit),
+    supabase.from('comm_whatsapp_chats').select('id,lead_id,display_name,phone_number,last_message_text,last_message_at,unread_count,status').is('deleted_at', null).is('merged_into_chat_id', null).ilike('display_name', pattern).limit(limit),
+    supabase.from('comm_whatsapp_chats').select('id,lead_id,display_name,phone_number,last_message_text,last_message_at,unread_count,status').is('deleted_at', null).is('merged_into_chat_id', null).ilike('phone_number', pattern).limit(limit),
   ]);
 
   const firstError = [leadByName, leadByPhone, leadByEmail, chatsByName, chatsByPhone].find((result) => result.error)?.error;
@@ -360,7 +360,7 @@ async function getLead360(supabase: SupabaseClient, params: Record<string, unkno
     supabase.from('contracts').select('id,lead_id,codigo_contrato,status,modalidade,operadora,produto_plano,abrangencia,acomodacao,data_inicio,data_renovacao,vidas,mensalidade_total,comissao_prevista,responsavel,updated_at').eq('lead_id', leadId).order('updated_at', { ascending: false }).limit(20),
     supabase.from('interactions').select('*').eq('lead_id', leadId).order('data_interacao', { ascending: false }).limit(30),
     supabase.from('reminders').select('*').eq('lead_id', leadId).order('data_lembrete', { ascending: true }).limit(30),
-    supabase.from('comm_whatsapp_chats').select('*').eq('lead_id', leadId).order('last_message_at', { ascending: false }).limit(10),
+    supabase.from('comm_whatsapp_chats').select('*').eq('lead_id', leadId).is('deleted_at', null).is('merged_into_chat_id', null).order('last_message_at', { ascending: false }).limit(10),
     supabase.from('lead_status_history').select('*').eq('lead_id', leadId).order('created_at', { ascending: false }).limit(30),
     supabase.from('auto_contact_flow_jobs').select('*').eq('lead_id', leadId).order('created_at', { ascending: false }).limit(20),
     supabase.rpc('mcp_get_opportunities_for_leads', { p_actor_user_id: actorId, p_lead_ids: [leadId] }),

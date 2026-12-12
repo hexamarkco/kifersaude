@@ -11,14 +11,12 @@ import {
   ensureCommWhatsAppSettings,
   ensurePrimaryChannel,
   fetchWhapiChatName,
-  fetchCommWhatsAppInboundPhoneHint,
   getNowIso,
   isDirectWhapiChatId,
   isPhoneLabelLikeDisplayName,
   isValidCommWhatsAppDisplayName,
-  isWhapiLidChatId,
   resolveCommWhatsAppCanonicalChatRouteByUuid,
-  resolveVerifiedWhapiDirectIdentity,
+  resolveStoredWhapiDirectIdentity,
   toTrimmedString,
 } from '../_shared/comm-whatsapp.ts';
 
@@ -164,14 +162,9 @@ async function processIdentityJob(params: {
   if (!initialChat || !isDirectWhapiChatId(initialChat.external_chat_id)) return;
 
   let chat = initialChat;
-  const identity = await resolveVerifiedWhapiDirectIdentity({
-    token: params.token,
-    chatId: chat.external_chat_id,
-    phoneHint: isWhapiLidChatId(chat.external_chat_id)
-      ? await fetchCommWhatsAppInboundPhoneHint(params.supabaseAdmin, {
-          chatId: chat.id, channelId: chat.channel_id, ownPhoneNumber: params.ownPhoneNumber,
-        })
-      : undefined,
+  const identity = await resolveStoredWhapiDirectIdentity(params.supabaseAdmin, {
+    token: params.token, externalChatId: chat.external_chat_id,
+    chatId: chat.id, channelId: chat.channel_id, ownPhoneNumber: params.ownPhoneNumber,
   });
   const postLookupRoute = await resolveCommWhatsAppCanonicalChatRouteByUuid(params.supabaseAdmin, chat.id);
   if (!postLookupRoute?.chatId) return;

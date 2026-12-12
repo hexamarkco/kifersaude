@@ -14,6 +14,7 @@ import {
 import {
   extractWhapiParticipantDigits,
   getWhapiInboundPhoneHint,
+  getWhapiHistoricalMatchCandidate,
   isDirectWhapiChatId,
   isInboxWhapiChatId,
   isWhapiGroupChatId,
@@ -227,4 +228,32 @@ test('keeps group ids outside direct identity checks', () => {
   assert.equal(isInboxWhapiChatId('120363012345678901@g.us'), true);
   assert.equal(normalizeWhapiParticipantId('61371989950'), '61371989950');
   assert.equal(extractWhapiParticipantDigits('61371989950'), '61371989950');
+});
+
+const historySource = Array.from({ length: 4 }, (_, i) => ({
+  id: `source-${i}`, chat_id: 'lid-chat',
+  direction: i === 3 ? 'outbound' : 'inbound',
+  message_at: `2026-01-01T12:0${i}:00Z`,
+  text_content: `Synthetic message number ${i} for identity test`,
+}));
+const historyOther = historySource.map((m, i) => ({
+  ...m, id: `target-${i}`, chat_id: 'phone-chat',
+}));
+
+test('uses exact inbound and outbound history overlap only as a unique lookup candidate', () => {
+  assert.equal(getWhapiHistoricalMatchCandidate('lid-chat', historySource, historyOther), 'phone-chat');
+  assert.equal(getWhapiHistoricalMatchCandidate('lid-chat', historySource, historyOther.slice(0, 3)), '');
+  assert.equal(getWhapiHistoricalMatchCandidate('lid-chat', historySource, [
+    ...historyOther, { ...historyOther[0], id: 'competing', chat_id: 'other-chat' },
+  ]), '');
+  assert.equal(getWhapiHistoricalMatchCandidate('lid-chat', historySource, [
+    ...historyOther.slice(0, 3), { ...historyOther[2], id: 'replay' },
+  ]), '');
+  assert.equal(getWhapiHistoricalMatchCandidate('lid-chat', historySource, historyOther.map(m => ({
+    ...m, message_at: '2026-01-02T00:00:00Z',
+  }))), '');
+  const short = historySource.map(m => ({ ...m, text_content: 'Olá' }));
+  assert.equal(getWhapiHistoricalMatchCandidate('lid-chat', short, short.map(m => ({
+    ...m, chat_id: 'phone-chat',
+  }))), '');
 });
